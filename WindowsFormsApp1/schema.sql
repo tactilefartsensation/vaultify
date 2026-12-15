@@ -9,6 +9,7 @@ USE vaultify;
 --   SYSADMIN   : Full system access, account management, role assignment, tax brackets
 --   SUPERVISOR : Manages collector assignments to tax brackets
 --   COLLECTOR  : Processes collection documents assigned by Admin/Supervisor
+--   ASSESSOR   : Reviews property records, valuations, and property tax assessments
 -- =========================================
 
 CREATE TABLE employees (
@@ -18,7 +19,7 @@ CREATE TABLE employees (
     username VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     fingerprint_template BLOB NULL,
-    role ENUM('SYSADMIN', 'SUPERVISOR', 'COLLECTOR') NOT NULL DEFAULT 'COLLECTOR',
+    role ENUM('SYSADMIN', 'SUPERVISOR', 'COLLECTOR', 'ASSESSOR') NOT NULL DEFAULT 'COLLECTOR',
     status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -118,6 +119,43 @@ CREATE TABLE payments (
     FOREIGN KEY (tax_record_id) REFERENCES tax_records(tax_record_id),
     FOREIGN KEY (bracket_id) REFERENCES tax_brackets(bracket_id),
     FOREIGN KEY (processed_by) REFERENCES employees(employee_id)
+);
+
+-- =========================================
+-- OFFICIAL RECEIPT (OR) BOOKLETS
+-- =========================================
+
+CREATE TABLE or_booklets (
+    booklet_id INT AUTO_INCREMENT PRIMARY KEY,
+    employee_id INT NOT NULL,
+    series_prefix VARCHAR(20) NOT NULL DEFAULT '2026-',
+    start_number INT NOT NULL,
+    end_number INT NOT NULL,
+    current_number INT NOT NULL,
+    status ENUM('ACTIVE', 'EXHAUSTED', 'RETURNED') NOT NULL DEFAULT 'ACTIVE',
+    assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (employee_id) REFERENCES employees(employee_id) ON DELETE CASCADE
+);
+
+-- =========================================
+-- PROPERTY ASSESSMENTS (Assessor Role)
+-- =========================================
+
+CREATE TABLE property_assessments (
+    assessment_id INT AUTO_INCREMENT PRIMARY KEY,
+    td_number VARCHAR(50) NOT NULL UNIQUE,
+    taxpayer_id INT NULL,
+    owner_name VARCHAR(150) NOT NULL,
+    property_location VARCHAR(255) NOT NULL,
+    property_class ENUM('Residential', 'Commercial', 'Agricultural', 'Industrial / other') NOT NULL DEFAULT 'Residential',
+    assessed_value DECIMAL(14,2) NOT NULL,
+    status ENUM('Reviewed', 'For review', 'Reassessment due') NOT NULL DEFAULT 'For review',
+    assigned_assessor_id INT NULL,
+    assessed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (taxpayer_id) REFERENCES taxpayers(taxpayer_id),
+    FOREIGN KEY (assigned_assessor_id) REFERENCES employees(employee_id)
 );
 
 -- =========================================

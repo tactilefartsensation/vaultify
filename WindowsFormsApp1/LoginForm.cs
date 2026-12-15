@@ -332,7 +332,7 @@ namespace WindowsFormsApp1
                         {
                             if (reader.Read())
                             {
-                                OpenDashboard(employeeId);
+                                OpenDashboard(employeeId, true);
                             }
                             else
                             {
@@ -420,7 +420,7 @@ namespace WindowsFormsApp1
                                 return;
                             }
 
-                            OpenDashboard(employeeId);
+                            OpenDashboard(employeeId, false);
                         }
                     }
                 }
@@ -473,16 +473,20 @@ namespace WindowsFormsApp1
         // OPEN DASHBOARD
         // =========================================================
 
-        private void OpenDashboard(int employeeId)
+        private void OpenDashboard(int employeeId, bool isBiometricSession = true)
         {
             fingerprintManager.StopCapture();
 
-            Dashboard dashboard = new Dashboard(employeeId);
+            Dashboard dashboard = new Dashboard(employeeId, isBiometricSession);
             dashboard.FormClosed += (s, args) =>
             {
+                txtPassword.Text = string.Empty;
                 this.Show();
                 LoadRegisteredOfficersList();
-                fingerprintManager.StartCapture(OnFingerprintCaptured);
+                if (fingerprintManager.IsConnected)
+                {
+                    fingerprintManager.StartCapture(OnFingerprintCaptured);
+                }
                 lblScannerInstruction.Text = "Click scanner or button below to authenticate.";
                 lblScannerInstruction.ForeColor = Color.FromArgb(100, 120, 130);
             };

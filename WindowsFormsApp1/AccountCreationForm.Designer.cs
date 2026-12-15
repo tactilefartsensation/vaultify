@@ -78,7 +78,7 @@ namespace WindowsFormsApp1
             this.panelHeader.Dock = System.Windows.Forms.DockStyle.Top;
             this.panelHeader.Location = new System.Drawing.Point(0, 0);
             this.panelHeader.Name = "panelHeader";
-            this.panelHeader.Size = new System.Drawing.Size(774, 82);
+            this.panelHeader.Size = new System.Drawing.Size(831, 82);
             this.panelHeader.TabIndex = 0;
             // 
             // lblHeaderSub
@@ -88,9 +88,10 @@ namespace WindowsFormsApp1
             this.lblHeaderSub.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(175)))), ((int)(((byte)(205)))), ((int)(((byte)(218)))));
             this.lblHeaderSub.Location = new System.Drawing.Point(82, 48);
             this.lblHeaderSub.Name = "lblHeaderSub";
-            this.lblHeaderSub.Size = new System.Drawing.Size(415, 13);
+            this.lblHeaderSub.Size = new System.Drawing.Size(548, 19);
             this.lblHeaderSub.TabIndex = 2;
-            this.lblHeaderSub.Text = "Municipality of Subic • Office of the Municipal Treasurer • High-Assurance Identity Portal";
+            this.lblHeaderSub.Text = "Municipality of Subic • Office of the Municipal Treasurer • High-Assurance Identi" +
+    "ty Portal";
             // 
             // lblHeaderTitle
             // 
@@ -99,7 +100,7 @@ namespace WindowsFormsApp1
             this.lblHeaderTitle.ForeColor = System.Drawing.Color.White;
             this.lblHeaderTitle.Location = new System.Drawing.Point(79, 14);
             this.lblHeaderTitle.Name = "lblHeaderTitle";
-            this.lblHeaderTitle.Size = new System.Drawing.Size(567, 30);
+            this.lblHeaderTitle.Size = new System.Drawing.Size(715, 37);
             this.lblHeaderTitle.TabIndex = 1;
             this.lblHeaderTitle.Text = "Vaultify — Account Registration & Biometric Enrollment";
             // 
@@ -144,7 +145,8 @@ namespace WindowsFormsApp1
             this.lblRoleNotice.Padding = new System.Windows.Forms.Padding(6);
             this.lblRoleNotice.Size = new System.Drawing.Size(318, 42);
             this.lblRoleNotice.TabIndex = 12;
-            this.lblRoleNotice.Text = "ℹ Account role assignment is governed by the System Administrator and Supervisor.";
+            this.lblRoleNotice.Text = "ℹ Account role assignment is governed by the System Administrator and Supervisor." +
+    "";
             // 
             // lblPasswordNote
             // 
@@ -153,7 +155,7 @@ namespace WindowsFormsApp1
             this.lblPasswordNote.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(120)))), ((int)(((byte)(140)))), ((int)(((byte)(150)))));
             this.lblPasswordNote.Location = new System.Drawing.Point(20, 332);
             this.lblPasswordNote.Name = "lblPasswordNote";
-            this.lblPasswordNote.Size = new System.Drawing.Size(182, 12);
+            this.lblPasswordNote.Size = new System.Drawing.Size(267, 17);
             this.lblPasswordNote.TabIndex = 11;
             this.lblPasswordNote.Text = "Note: Passwords must be at least 4 characters.";
             // 
@@ -164,7 +166,7 @@ namespace WindowsFormsApp1
             this.chkShowPasswords.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(80)))), ((int)(((byte)(100)))), ((int)(((byte)(110)))));
             this.chkShowPasswords.Location = new System.Drawing.Point(22, 305);
             this.chkShowPasswords.Name = "chkShowPasswords";
-            this.chkShowPasswords.Size = new System.Drawing.Size(107, 17);
+            this.chkShowPasswords.Size = new System.Drawing.Size(132, 23);
             this.chkShowPasswords.TabIndex = 10;
             this.chkShowPasswords.Text = "Show passwords";
             this.chkShowPasswords.UseVisualStyleBackColor = true;
@@ -175,7 +177,7 @@ namespace WindowsFormsApp1
             this.txtConfirmPassword.Font = new System.Drawing.Font("Segoe UI", 9.5F);
             this.txtConfirmPassword.Location = new System.Drawing.Point(20, 270);
             this.txtConfirmPassword.Name = "txtConfirmPassword";
-            this.txtConfirmPassword.Size = new System.Drawing.Size(318, 24);
+            this.txtConfirmPassword.Size = new System.Drawing.Size(318, 29);
             this.txtConfirmPassword.TabIndex = 9;
             this.txtConfirmPassword.UseSystemPasswordChar = true;
             // 
@@ -186,7 +188,7 @@ namespace WindowsFormsApp1
             this.lblConfirmPassword.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(60)))), ((int)(((byte)(70)))));
             this.lblConfirmPassword.Location = new System.Drawing.Point(18, 250);
             this.lblConfirmPassword.Name = "lblConfirmPassword";
-            this.lblConfirmPassword.Size = new System.Drawing.Size(111, 15);
+            this.lblConfirmPassword.Size = new System.Drawing.Size(141, 20);
             this.lblConfirmPassword.TabIndex = 8;
             this.lblConfirmPassword.Text = "Confirm Password:";
             // 
@@ -195,7 +197,7 @@ namespace WindowsFormsApp1
             this.txtPassword.Font = new System.Drawing.Font("Segoe UI", 9.5F);
             this.txtPassword.Location = new System.Drawing.Point(20, 208);
             this.txtPassword.Name = "txtPassword";
-            this.txtPassword.Size = new System.Drawing.Size(318, 24);
+            this.txtPassword.Size = new System.Drawing.Size(318, 29);
             this.txtPassword.TabIndex = 7;
             this.txtPassword.UseSystemPasswordChar = true;
             // 
@@ -206,7 +208,7 @@ namespace WindowsFormsApp1
             this.lblPassword.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(60)))), ((int)(((byte)(70)))));
             this.lblPassword.Location = new System.Drawing.Point(18, 188);
             this.lblPassword.Name = "lblPassword";
-            this.lblPassword.Size = new System.Drawing.Size(62, 15);
+            this.lblPassword.Size = new System.Drawing.Size(80, 20);
             this.lblPassword.TabIndex = 6;
             this.lblPassword.Text = "Password:";
             // 
@@ -215,7 +217,7 @@ namespace WindowsFormsApp1
             this.txtUsername.Font = new System.Drawing.Font("Segoe UI", 9.5F);
             this.txtUsername.Location = new System.Drawing.Point(20, 148);
             this.txtUsername.Name = "txtUsername";
-            this.txtUsername.Size = new System.Drawing.Size(318, 24);
+            this.txtUsername.Size = new System.Drawing.Size(318, 29);
             this.txtUsername.TabIndex = 5;
             // 
             // lblUsername
@@ -225,7 +227,7 @@ namespace WindowsFormsApp1
             this.lblUsername.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(60)))), ((int)(((byte)(70)))));
             this.lblUsername.Location = new System.Drawing.Point(18, 128);
             this.lblUsername.Name = "lblUsername";
-            this.lblUsername.Size = new System.Drawing.Size(111, 15);
+            this.lblUsername.Size = new System.Drawing.Size(141, 20);
             this.lblUsername.TabIndex = 4;
             this.lblUsername.Text = "Desired Username:";
             // 
@@ -234,7 +236,7 @@ namespace WindowsFormsApp1
             this.txtFullName.Font = new System.Drawing.Font("Segoe UI", 9.5F);
             this.txtFullName.Location = new System.Drawing.Point(20, 88);
             this.txtFullName.Name = "txtFullName";
-            this.txtFullName.Size = new System.Drawing.Size(318, 24);
+            this.txtFullName.Size = new System.Drawing.Size(318, 29);
             this.txtFullName.TabIndex = 3;
             // 
             // lblFullName
@@ -244,7 +246,7 @@ namespace WindowsFormsApp1
             this.lblFullName.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(40)))), ((int)(((byte)(60)))), ((int)(((byte)(70)))));
             this.lblFullName.Location = new System.Drawing.Point(18, 68);
             this.lblFullName.Name = "lblFullName";
-            this.lblFullName.Size = new System.Drawing.Size(147, 15);
+            this.lblFullName.Size = new System.Drawing.Size(184, 20);
             this.lblFullName.TabIndex = 2;
             this.lblFullName.Text = "Full Name / Official Title:";
             // 
@@ -255,7 +257,7 @@ namespace WindowsFormsApp1
             this.lblOfficerSub.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(110)))), ((int)(((byte)(130)))), ((int)(((byte)(140)))));
             this.lblOfficerSub.Location = new System.Drawing.Point(18, 38);
             this.lblOfficerSub.Name = "lblOfficerSub";
-            this.lblOfficerSub.Size = new System.Drawing.Size(252, 13);
+            this.lblOfficerSub.Size = new System.Drawing.Size(351, 19);
             this.lblOfficerSub.TabIndex = 1;
             this.lblOfficerSub.Text = "Enter personal and official municipal treasury credentials";
             // 
@@ -266,7 +268,7 @@ namespace WindowsFormsApp1
             this.lblOfficerTitle.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(26)))), ((int)(((byte)(62)))), ((int)(((byte)(76)))));
             this.lblOfficerTitle.Location = new System.Drawing.Point(16, 16);
             this.lblOfficerTitle.Name = "lblOfficerTitle";
-            this.lblOfficerTitle.Size = new System.Drawing.Size(161, 20);
+            this.lblOfficerTitle.Size = new System.Drawing.Size(203, 25);
             this.lblOfficerTitle.TabIndex = 0;
             this.lblOfficerTitle.Text = "👤 Officer Credentials";
             // 
@@ -388,7 +390,8 @@ namespace WindowsFormsApp1
             this.lblBiometricWarning.Name = "lblBiometricWarning";
             this.lblBiometricWarning.Size = new System.Drawing.Size(324, 38);
             this.lblBiometricWarning.TabIndex = 1;
-            this.lblBiometricWarning.Text = "Mandatory: A certified biometric fingerprint scan is required to create a municipal treasury account.";
+            this.lblBiometricWarning.Text = "Mandatory: A certified biometric fingerprint scan is required to create a municip" +
+    "al treasury account.";
             // 
             // lblBiometricTitle
             // 
@@ -397,7 +400,7 @@ namespace WindowsFormsApp1
             this.lblBiometricTitle.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(26)))), ((int)(((byte)(62)))), ((int)(((byte)(76)))));
             this.lblBiometricTitle.Location = new System.Drawing.Point(16, 16);
             this.lblBiometricTitle.Name = "lblBiometricTitle";
-            this.lblBiometricTitle.Size = new System.Drawing.Size(228, 20);
+            this.lblBiometricTitle.Size = new System.Drawing.Size(299, 25);
             this.lblBiometricTitle.TabIndex = 0;
             this.lblBiometricTitle.Text = "👆 Biometric Fingerprint Station";
             // 
@@ -444,10 +447,10 @@ namespace WindowsFormsApp1
             // 
             // AccountCreationForm
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
+            this.AutoScaleDimensions = new System.Drawing.SizeF(8F, 20F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(242)))), ((int)(((byte)(246)))), ((int)(((byte)(249)))));
-            this.ClientSize = new System.Drawing.Size(774, 578);
+            this.ClientSize = new System.Drawing.Size(831, 578);
             this.Controls.Add(this.panelBottomBar);
             this.Controls.Add(this.panelBiometricCard);
             this.Controls.Add(this.panelOfficerCard);
