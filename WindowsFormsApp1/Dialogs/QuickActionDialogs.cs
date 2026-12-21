@@ -100,6 +100,8 @@ namespace WindowsFormsApp1.Dialogs
                 AutoCompleteMode = AutoCompleteMode.SuggestAppend,
                 AutoCompleteSource = AutoCompleteSource.ListItems,
                 MaxDropDownItems = 10,
+                DropDownHeight = 220,
+                DropDownWidth = 372,
                 IntegralHeight = false,
                 Location = new Point(24, 253),
                 Width = 372,
@@ -135,6 +137,7 @@ namespace WindowsFormsApp1.Dialogs
             {
                 Text = "Cancel",
                 Style = PillButtonStyle.Outlined,
+                CausesValidation = false,
                 Location = new Point(174, 274),
                 Size = new Size(90, 36)
             };

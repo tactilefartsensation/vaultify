@@ -723,7 +723,8 @@ namespace WindowsFormsApp1.Views
                 filtered = filtered.Where(t =>
                     (t.Taxpayer ?? "").ToLowerInvariant().Contains(q) ||
                     (t.OfficialReceipt ?? "").ToLowerInvariant().Contains(q) ||
-                    (t.Category ?? "").ToLowerInvariant().Contains(q));
+                    (t.Category ?? "").ToLowerInvariant().Contains(q) ||
+                    (t.FeeCategory ?? "").ToLowerInvariant().Contains(q));
             }
 
             List<CollectorTransactionItem> list = filtered.ToList();
@@ -740,6 +741,7 @@ namespace WindowsFormsApp1.Views
                     t.OfficialReceipt,
                     t.Taxpayer,
                     t.Category,
+                    t.DisplayFeeCategory,
                     "₱" + t.Amount.ToString("N2"),
                     t.TimeText,
                     t.Status
@@ -858,13 +860,28 @@ namespace WindowsFormsApp1.Views
 
         private void OpenNewCollectionDialog()
         {
-            using (var dlg = new NewCollectionDialog(data.NextOrNumber))
+            var feeCategories = data.GeneralFundCategories != null && data.GeneralFundCategories.Count > 0
+                ? data.GeneralFundCategories
+                : repository.GetGeneralFundCategories();
+            data.GeneralFundCategories = feeCategories;
+
+            using (var dlg = new NewCollectionDialog(data.NextOrNumber, feeCategories))
             {
                 if (dlg.ShowDialog(FindForm()) == DialogResult.OK && dlg.CreatedTransaction != null)
                 {
                     var tx = dlg.CreatedTransaction;
                     string err;
-                    repository.TrySaveCollection(session, tx, out err);
+                    bool saved = repository.TrySaveCollection(session, tx, out err);
+                    if (!saved && !string.IsNullOrWhiteSpace(err))
+                    {
+                        MessageBox.Show(
+                            "Could not save collection to the database:\n\n" + err,
+                            "Save Failed",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error
+                        );
+                        return;
+                    }
 
                     data.Transactions.Insert(0, tx);
                     data.TotalCollectionsToday += tx.Amount;
@@ -872,6 +889,8 @@ namespace WindowsFormsApp1.Views
                     if (data.OrNumbersAvailable > 0) data.OrNumbersAvailable -= 1;
                     data.OrInventory.IssuedCount += 1;
                     if (data.OrInventory.AvailableCount > 0) data.OrInventory.AvailableCount -= 1;
+
+                    UpdateCategoryBreakdownForNewTransaction(tx);
 
                     // Increment OR display cleanly if formatted
                     string[] parts = tx.OfficialReceipt.Split('-');
@@ -889,10 +908,14 @@ namespace WindowsFormsApp1.Views
                         lastPoint.HighlightLabel = "₱" + (lastPoint.Value / 1000m).ToString("0.##") + "k";
                     }
 
+                    string activitySub = "OR " + tx.OfficialReceipt
+                        + (string.IsNullOrWhiteSpace(tx.FeeCategory) ? "" : " · " + tx.FeeCategory)
+                        + " · ₱" + tx.Amount.ToString("N2");
+
                     data.RecentActivities.Insert(0, new ActivityEntry
                     {
                         Title = "Payment recorded",
-                        Subtitle = "OR " + tx.OfficialReceipt + " · ₱" + tx.Amount.ToString("N2"),
+                        Subtitle = activitySub,
                         TimeText = tx.TimeText,
                         IconKind = "receipt"
                     });
@@ -903,9 +926,76 @@ namespace WindowsFormsApp1.Views
             }
         }
 
+        private void UpdateCategoryBreakdownForNewTransaction(CollectorTransactionItem tx)
+        {
+            if (data.CategoryBreakdown == null)
+            {
+                data.CategoryBreakdown = new List<BreakdownItem>();
+            }
+
+            string fundKey = tx.Category ?? "Local / General Fund";
+            BreakdownItem match = data.CategoryBreakdown.FirstOrDefault(b =>
+                b.Title.IndexOf(fundKey, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (fundKey.IndexOf("Cedula", StringComparison.OrdinalIgnoreCase) >= 0 && b.Title.IndexOf("Cedula", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                (fundKey.IndexOf("KNS", StringComparison.OrdinalIgnoreCase) >= 0 && b.Title.IndexOf("KNS", StringComparison.OrdinalIgnoreCase) >= 0));
+
+            if (match != null)
+            {
+                decimal currentAmt = 0m;
+                string cleanAmt = (match.RightValueText ?? "").Replace("₱", "").Replace(",", "").Trim();
+                decimal.TryParse(cleanAmt, out currentAmt);
+                currentAmt += tx.Amount;
+
+                int currentOrs = 0;
+                string firstToken = (match.SubLabel ?? "0").Split(' ')[0];
+                int.TryParse(firstToken, out currentOrs);
+                currentOrs += 1;
+
+                match.RightValueText = "₱" + currentAmt.ToString("N2");
+                match.SubLabel = currentOrs + (currentOrs == 1 ? " OR" : " ORs");
+            }
+            else
+            {
+                data.CategoryBreakdown.Add(new BreakdownItem
+                {
+                    Title = fundKey,
+                    RightValueText = "₱" + tx.Amount.ToString("N2"),
+                    SubLabel = "1 OR",
+                    Ratio = 0.5
+                });
+            }
+
+            decimal maxVal = 1m;
+            foreach (var b in data.CategoryBreakdown)
+            {
+                string clean = (b.RightValueText ?? "").Replace("₱", "").Replace(",", "").Trim();
+                if (decimal.TryParse(clean, out decimal val) && val > maxVal)
+                {
+                    maxVal = val;
+                }
+            }
+
+            foreach (var b in data.CategoryBreakdown)
+            {
+                string clean = (b.RightValueText ?? "").Replace("₱", "").Replace(",", "").Trim();
+                if (decimal.TryParse(clean, out decimal val))
+                {
+                    b.Ratio = Math.Min(1.0, (double)(val / maxVal));
+                }
+            }
+        }
+
         private void RenderSubView(string tabName)
         {
+            int contentW = Math.Max(980, Math.Min(1260, ClientSize.Width - 56));
+            subViewContainer.Width = contentW;
             subViewContainer.Controls.Clear();
+
+            if (tabName == "My reports")
+            {
+                RenderReportsSubView();
+                return;
+            }
 
             RoundedPanel panel = new RoundedPanel
             {
@@ -952,28 +1042,51 @@ namespace WindowsFormsApp1.Views
 
             if (tabName == "Collections")
             {
-                desc.Text = "All official receipts and payments assigned to your counter.";
+                desc.Text = "All official receipts and payments assigned to your counter. Click any row to view payment details and receipt.";
                 fullTable.Columns = txTable.Columns;
                 fullTable.Rows = data.Transactions.Select(t => new TableRowData
                 {
-                    Cells = new[] { t.OfficialReceipt, t.Taxpayer, t.Category, "₱" + t.Amount.ToString("N2"), t.TimeText, t.Status }
+                    Cells = new[] { t.OfficialReceipt, t.Taxpayer, t.Category, t.DisplayFeeCategory, "₱" + t.Amount.ToString("N2"), t.TimeText, t.Status },
+                    Tag = t
                 }).ToList();
+                fullTable.RowClicked += (s, row) =>
+                {
+                    if (row?.Tag is CollectorTransactionItem tx)
+                    {
+                        using (var details = new PaymentDetailsDialog(tx, session))
+                        {
+                            details.ShowDialog(FindForm());
+                        }
+                    }
+                };
             }
             else if (tabName == "Taxpayers")
             {
                 desc.Text = "Taxpayer directory and accounts requiring 12+ month payment follow-up.";
                 fullTable.Columns = new List<TableColumnDef>
                 {
-                    new TableColumnDef { Header = "Taxpayer", Weight = 1.6f, IsBold = true },
-                    new TableColumnDef { Header = "Last OR", Weight = 1.2f },
-                    new TableColumnDef { Header = "Primary Category", Weight = 1.5f },
-                    new TableColumnDef { Header = "Last Payment", Weight = 1.1f, RightAlign = true },
-                    new TableColumnDef { Header = "Status", Weight = 1.1f, IsStatusPill = true }
+                    new TableColumnDef { Header = "Taxpayer", Weight = 1.5f, IsBold = true },
+                    new TableColumnDef { Header = "Last OR", Weight = 1.1f },
+                    new TableColumnDef { Header = "Fund", Weight = 1.35f },
+                    new TableColumnDef { Header = "Category", Weight = 1.45f },
+                    new TableColumnDef { Header = "Last Payment", Weight = 1.05f, RightAlign = true, IsBold = true },
+                    new TableColumnDef { Header = "Status", Weight = 0.95f, IsStatusPill = true }
                 };
                 fullTable.Rows = data.Transactions.Select(t => new TableRowData
                 {
-                    Cells = new[] { t.Taxpayer, t.OfficialReceipt, t.Category, "₱" + t.Amount.ToString("N2"), "Recorded" }
+                    Cells = new[] { t.Taxpayer, t.OfficialReceipt, t.Category, t.DisplayFeeCategory, "₱" + t.Amount.ToString("N2"), t.Status },
+                    Tag = t
                 }).ToList();
+                fullTable.RowClicked += (s, row) =>
+                {
+                    if (row?.Tag is CollectorTransactionItem tx)
+                    {
+                        using (var details = new PaymentDetailsDialog(tx, session))
+                        {
+                            details.ShowDialog(FindForm());
+                        }
+                    }
+                };
             }
             else if (tabName == "OR inventory")
             {
@@ -1001,23 +1114,223 @@ namespace WindowsFormsApp1.Views
                     }
                 };
             }
-            else
-            {
-                desc.Text = "Collection summary reports and recent session activity logs.";
-                fullTable.Columns = new List<TableColumnDef>
-                {
-                    new TableColumnDef { Header = "Activity / Report", Weight = 1.5f, IsBold = true },
-                    new TableColumnDef { Header = "Details", Weight = 2.0f },
-                    new TableColumnDef { Header = "Timestamp", Weight = 1.0f, RightAlign = true },
-                    new TableColumnDef { Header = "Status", Weight = 1.0f, IsStatusPill = true }
-                };
-                fullTable.Rows = data.RecentActivities.Select(a => new TableRowData
-                {
-                    Cells = new[] { a.Title, a.Subtitle, a.TimeText, "Recorded" }
-                }).ToList();
-            }
 
             panel.Controls.AddRange(new Control[] { title, backBtn, desc, fullTable });
+            subViewContainer.Controls.Add(panel);
+        }
+
+        private void RenderReportsSubView()
+        {
+            RoundedPanel panel = new RoundedPanel
+            {
+                FillColor = Color.White,
+                BorderColor = VaultifyTheme.CardBorder,
+                CornerRadius = 12,
+                Dock = DockStyle.Top,
+                Height = 640
+            };
+
+            Label title = new Label
+            {
+                Text = "My reports",
+                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Location = new Point(22, 18),
+                AutoSize = true
+            };
+
+            Label desc = new Label
+            {
+                Text = "Collection summary by category and itemized official receipts. Click any receipt to view payment details.",
+                Location = new Point(22, 46),
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = VaultifyTheme.TextSecondary,
+                AutoSize = true
+            };
+
+            PillButton backBtn = new PillButton
+            {
+                Text = "←  Back to Dashboard",
+                Style = PillButtonStyle.Outlined,
+                Size = new Size(165, 34),
+                Location = new Point(panel.Width - 188, 18),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            backBtn.Click += (s, e) => RequestNavTabChange?.Invoke("Dashboard");
+
+            Label lblFilter = new Label
+            {
+                Text = "Filter by category:",
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextSecondary,
+                Location = new Point(22, 82),
+                AutoSize = true
+            };
+
+            ComboBox cboReportCategory = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 8.75f),
+                Location = new Point(142, 78),
+                Width = 280,
+                MaxDropDownItems = 12
+            };
+            cboReportCategory.Items.Add("All categories");
+            cboReportCategory.Items.Add("Uncategorized (No category)");
+
+            var knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var orderedCats = data.GeneralFundCategories != null && data.GeneralFundCategories.Count > 0
+                ? data.GeneralFundCategories
+                : repository.GetGeneralFundCategories();
+
+            foreach (string cat in orderedCats)
+            {
+                if (knownCategories.Add(cat))
+                {
+                    cboReportCategory.Items.Add(cat);
+                }
+            }
+            foreach (var tx in data.Transactions)
+            {
+                if (!string.IsNullOrWhiteSpace(tx.FeeCategory) && knownCategories.Add(tx.FeeCategory))
+                {
+                    cboReportCategory.Items.Add(tx.FeeCategory);
+                }
+            }
+            cboReportCategory.SelectedIndex = 0;
+
+            Label lblSummary = new Label
+            {
+                Font = new Font("Segoe UI", 9.25f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.PrimaryTeal,
+                Location = new Point(440, 81),
+                Size = new Size(panel.Width - 462, 22),
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+
+            Label lblTotalsHeading = new Label
+            {
+                Text = "Total collected per category",
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Location = new Point(22, 118),
+                AutoSize = true
+            };
+
+            DashboardTableControl categoryTotalsTable = new DashboardTableControl
+            {
+                Location = new Point(22, 142),
+                Size = new Size(panel.Width - 44, 186),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                HeaderHeight = 30,
+                RowHeight = 34,
+                Columns = new List<TableColumnDef>
+                {
+                    new TableColumnDef { Header = "Category", Weight = 2.2f, IsBold = true },
+                    new TableColumnDef { Header = "Receipts", Weight = 0.8f, RightAlign = true },
+                    new TableColumnDef { Header = "Total collected", Weight = 1.2f, RightAlign = true, IsBold = true }
+                }
+            };
+
+            Label lblItemsHeading = new Label
+            {
+                Text = "Receipts & payment records",
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Location = new Point(22, 344),
+                AutoSize = true
+            };
+
+            DashboardTableControl reportTxTable = new DashboardTableControl
+            {
+                Location = new Point(22, 368),
+                Size = new Size(panel.Width - 44, 248),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
+                HeaderHeight = 30,
+                RowHeight = 36,
+                Columns = txTable.Columns
+            };
+
+            reportTxTable.RowClicked += (s, row) =>
+            {
+                if (row?.Tag is CollectorTransactionItem tx)
+                {
+                    using (var details = new PaymentDetailsDialog(tx, session))
+                    {
+                        details.ShowDialog(FindForm());
+                    }
+                }
+            };
+
+            Action refreshReport = () =>
+            {
+                string selected = cboReportCategory.SelectedItem != null
+                    ? cboReportCategory.SelectedItem.ToString()
+                    : "All categories";
+
+                IEnumerable<CollectorTransactionItem> filtered = data.Transactions;
+                if (selected == "Uncategorized (No category)")
+                {
+                    filtered = filtered.Where(t => string.IsNullOrWhiteSpace(t.FeeCategory));
+                }
+                else if (selected != "All categories")
+                {
+                    filtered = filtered.Where(t => string.Equals(t.FeeCategory, selected, StringComparison.OrdinalIgnoreCase));
+                }
+
+                List<CollectorTransactionItem> list = filtered.ToList();
+                decimal grandTotal = list.Sum(t => t.Amount);
+                lblSummary.Text = $"Total collected: ₱{grandTotal:N2} · {list.Count} {(list.Count == 1 ? "receipt" : "receipts")}";
+
+                var grouped = list
+                    .GroupBy(t => string.IsNullOrWhiteSpace(t.FeeCategory) ? "Uncategorized (No category)" : t.FeeCategory)
+                    .Select(g => new
+                    {
+                        Category = g.Key,
+                        Count = g.Count(),
+                        Total = g.Sum(x => x.Amount)
+                    })
+                    .OrderByDescending(g => g.Total)
+                    .ThenBy(g => g.Category)
+                    .ToList();
+
+                categoryTotalsTable.Rows = grouped.Select(g => new TableRowData
+                {
+                    Cells = new[]
+                    {
+                        g.Category,
+                        g.Count.ToString(),
+                        "₱" + g.Total.ToString("N2")
+                    }
+                }).ToList();
+
+                reportTxTable.Rows = list.Select(t => new TableRowData
+                {
+                    Cells = new[]
+                    {
+                        t.OfficialReceipt,
+                        t.Taxpayer,
+                        t.Category,
+                        t.DisplayFeeCategory,
+                        "₱" + t.Amount.ToString("N2"),
+                        t.TimeText,
+                        t.Status
+                    },
+                    Tag = t
+                }).ToList();
+            };
+
+            cboReportCategory.SelectedIndexChanged += (s, e) => refreshReport();
+            refreshReport();
+
+            panel.Controls.AddRange(new Control[]
+            {
+                title, desc, backBtn,
+                lblFilter, cboReportCategory, lblSummary,
+                lblTotalsHeading, categoryTotalsTable,
+                lblItemsHeading, reportTxTable
+            });
             subViewContainer.Controls.Add(panel);
         }
 
@@ -1040,7 +1353,7 @@ namespace WindowsFormsApp1.Views
             {
                 subViewContainer.Location = new Point(0, 74);
                 subViewContainer.Width = contentW;
-                subViewContainer.Height = 580;
+                subViewContainer.Height = activeNavTab == "My reports" ? 650 : 580;
                 canvas.Height = subViewContainer.Bottom + 24;
                 return;
             }

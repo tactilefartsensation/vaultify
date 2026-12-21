@@ -257,8 +257,10 @@ namespace WindowsFormsApp1.Services
                         NULLIF(TRIM(SUBSTRING_INDEX(COALESCE(p.remarks, ''), ' - ', 1)), ''),
                         'Walk-in Taxpayer'
                     ) AS taxpayer_name,
+                    COALESCE(tb.code, '') AS bracket_code,
                     COALESCE(tb.name, 'General Collection') AS category_name,
                     p.fee_category,
+                    p.remarks,
                     p.amount_paid,
                     p.payment_date
                 FROM payments p
@@ -283,7 +285,10 @@ namespace WindowsFormsApp1.Services
                     {
                         decimal amount = r.GetDecimal("amount_paid");
                         DateTime dt = r.GetDateTime("payment_date");
-                        string cat = r["category_name"].ToString();
+                        string bracketCode = r["bracket_code"].ToString();
+                        string bracketName = r["category_name"].ToString();
+                        string remarks = r["remarks"] != DBNull.Value ? r["remarks"].ToString() : null;
+                        string cat = ResolveDisplayFundCategory(bracketCode, bracketName, remarks);
                         string feeCat = r["fee_category"] != DBNull.Value ? r["fee_category"].ToString() : null;
                         string receipt = r["receipt_number"].ToString();
                         string taxpayer = r["taxpayer_name"].ToString();
@@ -293,7 +298,7 @@ namespace WindowsFormsApp1.Services
                             OfficialReceipt = receipt,
                             Taxpayer = taxpayer,
                             Category = cat,
-                            FeeCategory = feeCat,
+                            FeeCategory = string.IsNullOrWhiteSpace(feeCat) ? null : feeCat.Trim(),
                             Amount = amount,
                             TimeText = dt.ToString("h:mm tt"),
                             Status = "Recorded"
@@ -392,6 +397,35 @@ namespace WindowsFormsApp1.Services
             }
 
             return data;
+        }
+
+        private string ResolveDisplayFundCategory(string bracketCode, string bracketName, string remarks)
+        {
+            if (!string.IsNullOrWhiteSpace(remarks))
+            {
+                string[] knownFunds = new[]
+                {
+                    "Local / General Fund",
+                    "Real Property Tax",
+                    "Cedula",
+                    "KNS collection"
+                };
+
+                foreach (string fund in knownFunds)
+                {
+                    if (remarks.IndexOf(" - " + fund, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        return fund;
+                    }
+                }
+            }
+
+            if (string.Equals(bracketCode, "RPT_FORM_5A", StringComparison.OrdinalIgnoreCase))
+                return "Real Property Tax";
+            if (string.Equals(bracketCode, "GEN_COLLECTION", StringComparison.OrdinalIgnoreCase))
+                return "Local / General Fund";
+
+            return string.IsNullOrWhiteSpace(bracketName) ? "Local / General Fund" : bracketName;
         }
 
         public AssessorDashboardData LoadAssessorDashboard(EmployeeSession session)
@@ -686,14 +720,14 @@ namespace WindowsFormsApp1.Services
                 {
                     new CollectorTransactionItem { OfficialReceipt = "2026-041218", Taxpayer = "Maria Santos", Category = "Real Property Tax", Amount = 4200.00m, TimeText = "10:42 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041217", Taxpayer = "Jose Reyes", Category = "Cedula", Amount = 350.00m, TimeText = "10:35 AM", Status = "Recorded" },
-                    new CollectorTransactionItem { OfficialReceipt = "2026-041216", Taxpayer = "Elena Mendoza", Category = "Local / General Fund", Amount = 1200.00m, TimeText = "10:21 AM", Status = "Recorded" },
+                    new CollectorTransactionItem { OfficialReceipt = "2026-041216", Taxpayer = "Elena Mendoza", Category = "Local / General Fund", FeeCategory = "MAYORS PERMIT", Amount = 1200.00m, TimeText = "10:21 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041215", Taxpayer = "Carlo Garcia", Category = "KNS collection", Amount = 1500.00m, TimeText = "10:08 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041214", Taxpayer = "Luzviminda Cruz", Category = "Real Property Tax", Amount = 5400.00m, TimeText = "9:54 AM", Status = "Recorded" },
-                    new CollectorTransactionItem { OfficialReceipt = "2026-041213", Taxpayer = "Ramon Bautista", Category = "Local / General Fund", Amount = 2100.00m, TimeText = "9:40 AM", Status = "Recorded" },
+                    new CollectorTransactionItem { OfficialReceipt = "2026-041213", Taxpayer = "Ramon Bautista", Category = "Local / General Fund", FeeCategory = "SANITATION FEE", Amount = 2100.00m, TimeText = "9:40 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041212", Taxpayer = "Teresita Villanueva", Category = "Cedula", Amount = 420.00m, TimeText = "9:25 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041211", Taxpayer = "Danilo Navarro", Category = "Real Property Tax", Amount = 6600.00m, TimeText = "9:12 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041210", Taxpayer = "Maricel Aquino", Category = "KNS collection", Amount = 2500.00m, TimeText = "8:55 AM", Status = "Recorded" },
-                    new CollectorTransactionItem { OfficialReceipt = "2026-041209", Taxpayer = "Roberto Castillo", Category = "Local / General Fund", Amount = 3500.00m, TimeText = "8:41 AM", Status = "Recorded" },
+                    new CollectorTransactionItem { OfficialReceipt = "2026-041209", Taxpayer = "Roberto Castillo", Category = "Local / General Fund", FeeCategory = "BUSINESS TAX", Amount = 3500.00m, TimeText = "8:41 AM", Status = "Recorded" },
                     new CollectorTransactionItem { OfficialReceipt = "2026-041208", Taxpayer = "Gloria Mercado", Category = "Cedula", Amount = 880.00m, TimeText = "8:22 AM", Status = "Recorded" }
                 },
                 OrInventory = new OrBookletSummary
