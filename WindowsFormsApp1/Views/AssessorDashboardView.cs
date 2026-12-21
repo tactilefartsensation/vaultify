@@ -974,19 +974,13 @@ namespace WindowsFormsApp1.Views
             }
             else if (tabName == "Taxpayers")
             {
-                desc.Text = "Assigned property owners and their current declared real property valuations.";
-                fullTable.Columns = new List<TableColumnDef>
+                TaxpayerDirectoryView dirView = new TaxpayerDirectoryView(repository)
                 {
-                    new TableColumnDef { Header = "Property Owner", Weight = 1.5f, IsBold = true },
-                    new TableColumnDef { Header = "TD / PIN", Weight = 1.1f },
-                    new TableColumnDef { Header = "Location", Weight = 1.6f },
-                    new TableColumnDef { Header = "Total Assessed Value", Weight = 1.2f, RightAlign = true, IsBold = true },
-                    new TableColumnDef { Header = "Status", Weight = 1.0f, IsStatusPill = true }
+                    Dock = DockStyle.Fill
                 };
-                fullTable.Rows = data.Assessments.Select(a => new TableRowData
-                {
-                    Cells = new[] { a.PropertyOwner, a.TdPin, a.PropertyLocation, "₱" + a.AssessedValue.ToString("N0"), a.Status }
-                }).ToList();
+                dirView.BackRequested += () => RequestNavTabChange?.Invoke("Dashboard");
+                subViewContainer.Controls.Add(dirView);
+                return;
             }
             else
             {

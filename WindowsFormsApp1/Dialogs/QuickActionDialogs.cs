@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -504,6 +504,424 @@ namespace WindowsFormsApp1.Dialogs
             };
 
             Controls.AddRange(new Control[] { lblTitle, lblTd, txtTdPin, lblOwner, txtOwner, lblLoc, txtLocation, lblCls, cboClass, lblVal, numValue, lblStat, cboStatus, btnCancel, btnSave });
+        }
+    }
+
+    public enum TaxpayerDialogMode
+    {
+        Create,
+        View,
+        Edit
+    }
+
+    public class TaxpayerProfileDialog : Form
+    {
+        private static readonly string[] SubicBarangays = new[]
+        {
+            "Aningway Sacatihan",
+            "Asinan Poblacion",
+            "Asinan Proper",
+            "Baraca-Camachile",
+            "Batiawan",
+            "Calapandayan",
+            "Calapacuan",
+            "Cawag",
+            "Ilwas",
+            "Mangan-Vaca",
+            "Matain",
+            "Naugsol",
+            "Pamatawan",
+            "San Isidro",
+            "Santo Tomas",
+            "Wawandue"
+        };
+
+        private TaxpayerDialogMode currentMode;
+        private readonly TaxpayerProfile existingProfile;
+
+        private Label lblTitle;
+        private Label lblSubtitle;
+        private TextBox txtTaxpayerId;
+        private TextBox txtFullName;
+        private ComboBox cboTaxpayerType;
+        private TextBox txtAddress;
+        private ComboBox cboBarangay;
+        private DateTimePicker dtpDob;
+        private ComboBox cboSex;
+        private TextBox txtContact;
+        private TextBox txtEmail;
+        private TextBox txtDateRegistered;
+        private ComboBox cboStatus;
+        private PillButton btnCancel;
+        private PillButton btnPrimary;
+
+        public TaxpayerProfile ResultProfile { get; private set; }
+        public bool IsNewRecord => existingProfile == null;
+
+        public TaxpayerProfileDialog(string generatedTaxpayerId)
+            : this(null, TaxpayerDialogMode.Create, generatedTaxpayerId)
+        {
+        }
+
+        public TaxpayerProfileDialog(TaxpayerProfile existing, TaxpayerDialogMode mode)
+            : this(existing, mode, existing != null ? existing.TaxpayerId : "")
+        {
+        }
+
+        private TaxpayerProfileDialog(TaxpayerProfile existing, TaxpayerDialogMode mode, string taxpayerIdText)
+        {
+            existingProfile = existing;
+            currentMode = mode;
+
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(560, 560);
+            BackColor = Color.White;
+            Font = new Font("Segoe UI", 9f);
+
+            lblTitle = new Label
+            {
+                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Location = new Point(24, 18),
+                AutoSize = true
+            };
+
+            lblSubtitle = new Label
+            {
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = VaultifyTheme.TextSecondary,
+                Location = new Point(24, 46),
+                AutoSize = true
+            };
+
+            // Row 1: Taxpayer ID (read-only) | Date Registered (read-only)
+            Label lblId = MakeFieldLabel("Taxpayer ID", 24, 78);
+            txtTaxpayerId = new TextBox
+            {
+                Location = new Point(24, 98),
+                Width = 248,
+                ReadOnly = true,
+                TabStop = false,
+                BackColor = Color.FromArgb(244, 247, 248),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Text = taxpayerIdText
+            };
+
+            Label lblReg = MakeFieldLabel("Date Registered", 288, 78);
+            DateTime regDate = existing != null ? existing.DateRegistered : DateTime.Now;
+            txtDateRegistered = new TextBox
+            {
+                Location = new Point(288, 98),
+                Width = 248,
+                ReadOnly = true,
+                TabStop = false,
+                BackColor = Color.FromArgb(244, 247, 248),
+                ForeColor = VaultifyTheme.TextSecondary,
+                Font = new Font("Segoe UI", 9.5f),
+                Text = regDate.ToString("MMM d, yyyy") + " \u00B7 " + regDate.ToString("h:mm tt"),
+                Tag = regDate
+            };
+
+            // Row 2: Full Name (full width)
+            Label lblName = MakeFieldLabel("Full Name *", 24, 134);
+            txtFullName = new TextBox
+            {
+                Location = new Point(24, 154),
+                Width = 512,
+                Font = new Font("Segoe UI", 9.5f),
+                Text = existing != null ? existing.FullName : ""
+            };
+
+            // Row 3: Taxpayer Type | Account Status
+            Label lblType = MakeFieldLabel("Taxpayer Type *", 24, 190);
+            cboTaxpayerType = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(24, 210),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            cboTaxpayerType.Items.AddRange(new object[]
+            {
+                "Individual",
+                "Business",
+                "Government / Institutional"
+            });
+            cboTaxpayerType.SelectedItem = existing != null && cboTaxpayerType.Items.Contains(existing.TaxpayerType)
+                ? existing.TaxpayerType
+                : "Individual";
+
+            Label lblStatus = MakeFieldLabel("Account Status *", 288, 190);
+            cboStatus = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(288, 210),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            cboStatus.Items.AddRange(new object[] { "Active", "Inactive" });
+            cboStatus.SelectedItem = existing != null && string.Equals(existing.AccountStatus, "Inactive", StringComparison.OrdinalIgnoreCase)
+                ? "Inactive"
+                : "Active";
+
+            // Row 4: Complete Address
+            Label lblAddress = MakeFieldLabel("Complete Address *", 24, 246);
+            txtAddress = new TextBox
+            {
+                Location = new Point(24, 266),
+                Width = 512,
+                Height = 46,
+                Multiline = true,
+                Font = new Font("Segoe UI", 9.5f),
+                Text = existing != null ? existing.CompleteAddress : ""
+            };
+
+            // Row 5: Barangay (searchable dropdown) | Sex
+            Label lblBrgy = MakeFieldLabel("Barangay (type to search) *", 24, 322);
+            cboBarangay = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDown,
+                AutoCompleteMode = AutoCompleteMode.SuggestAppend,
+                AutoCompleteSource = AutoCompleteSource.ListItems,
+                Location = new Point(24, 342),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            cboBarangay.Items.AddRange(SubicBarangays);
+            if (existing != null && !string.IsNullOrWhiteSpace(existing.Barangay))
+            {
+                cboBarangay.Text = existing.Barangay;
+            }
+
+            Label lblSex = MakeFieldLabel("Sex", 288, 322);
+            cboSex = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location = new Point(288, 342),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            cboSex.Items.AddRange(new object[] { "Male", "Female", "Prefer not to say" });
+            cboSex.SelectedItem = existing != null && cboSex.Items.Contains(existing.Sex)
+                ? existing.Sex
+                : "Prefer not to say";
+
+            // Row 6: Date of Birth | Contact Number
+            Label lblDob = MakeFieldLabel("Date of Birth", 24, 378);
+            dtpDob = new DateTimePicker
+            {
+                Location = new Point(24, 398),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f),
+                Format = DateTimePickerFormat.Custom,
+                CustomFormat = "MMMM d, yyyy",
+                ShowCheckBox = true,
+                MaxDate = DateTime.Today
+            };
+            if (existing != null)
+            {
+                if (existing.DateOfBirth.HasValue)
+                {
+                    dtpDob.Value = existing.DateOfBirth.Value <= DateTime.Today ? existing.DateOfBirth.Value : DateTime.Today;
+                    dtpDob.Checked = true;
+                }
+                else
+                {
+                    dtpDob.Value = new DateTime(1990, 1, 1);
+                    dtpDob.Checked = false;
+                }
+            }
+            else
+            {
+                dtpDob.Value = new DateTime(1990, 1, 1);
+                dtpDob.Checked = true;
+            }
+
+            Label lblContact = MakeFieldLabel("Contact Number", 288, 378);
+            txtContact = new TextBox
+            {
+                Location = new Point(288, 398),
+                Width = 248,
+                Font = new Font("Segoe UI", 9.5f),
+                Text = existing != null ? existing.ContactNumber : ""
+            };
+
+            // Row 7: Email Address
+            Label lblEmail = MakeFieldLabel("Email Address", 24, 434);
+            txtEmail = new TextBox
+            {
+                Location = new Point(24, 454),
+                Width = 512,
+                Font = new Font("Segoe UI", 9.5f),
+                Text = existing != null ? existing.EmailAddress : ""
+            };
+
+            // Divider line
+            Panel divider = new Panel
+            {
+                Location = new Point(24, 494),
+                Size = new Size(512, 1),
+                BackColor = VaultifyTheme.RowDivider
+            };
+
+            // Buttons
+            btnCancel = new PillButton
+            {
+                Style = PillButtonStyle.Outlined,
+                Location = new Point(292, 508),
+                Size = new Size(106, 36)
+            };
+            btnCancel.Click += (s, e) =>
+            {
+                DialogResult = DialogResult.Cancel;
+                Close();
+            };
+
+            btnPrimary = new PillButton
+            {
+                Style = PillButtonStyle.PrimaryTeal,
+                Location = new Point(406, 508),
+                Size = new Size(130, 36)
+            };
+            btnPrimary.Click += OnPrimaryButtonClick;
+
+            Controls.AddRange(new Control[]
+            {
+                lblTitle, lblSubtitle,
+                lblId, txtTaxpayerId, lblReg, txtDateRegistered,
+                lblName, txtFullName,
+                lblType, cboTaxpayerType, lblStatus, cboStatus,
+                lblAddress, txtAddress,
+                lblBrgy, cboBarangay, lblSex, cboSex,
+                lblDob, dtpDob, lblContact, txtContact,
+                lblEmail, txtEmail,
+                divider, btnCancel, btnPrimary
+            });
+
+            ApplyModeState();
+        }
+
+        private Label MakeFieldLabel(string text, int x, int y)
+        {
+            return new Label
+            {
+                Text = text,
+                Location = new Point(x, y),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.25f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextSecondary
+            };
+        }
+
+        private void ApplyModeState()
+        {
+            bool editable = currentMode != TaxpayerDialogMode.View;
+
+            if (currentMode == TaxpayerDialogMode.Create)
+            {
+                Text = "Create Taxpayer Profile";
+                lblTitle.Text = "New taxpayer profile";
+                lblSubtitle.Text = "Register a shared taxpayer record accessible to Collectors and Assessors.";
+                btnCancel.Text = "Cancel";
+                btnPrimary.Text = "Save profile";
+            }
+            else if (currentMode == TaxpayerDialogMode.View)
+            {
+                Text = "Taxpayer Profile \u00B7 " + txtTaxpayerId.Text;
+                lblTitle.Text = "Taxpayer profile";
+                lblSubtitle.Text = "Read-only profile details. Click Edit profile to make changes.";
+                btnCancel.Text = "Close";
+                btnPrimary.Text = "Edit profile";
+            }
+            else
+            {
+                Text = "Edit Taxpayer Profile \u00B7 " + txtTaxpayerId.Text;
+                lblTitle.Text = "Edit taxpayer profile";
+                lblSubtitle.Text = "Update taxpayer details. Taxpayer ID and Date Registered cannot be changed.";
+                btnCancel.Text = "Cancel";
+                btnPrimary.Text = "Save changes";
+            }
+
+            txtFullName.ReadOnly = !editable;
+            cboTaxpayerType.Enabled = editable;
+            txtAddress.ReadOnly = !editable;
+            cboBarangay.Enabled = editable;
+            dtpDob.Enabled = editable;
+            cboSex.Enabled = editable;
+            txtContact.ReadOnly = !editable;
+            txtEmail.ReadOnly = !editable;
+            cboStatus.Enabled = editable;
+
+            Color fieldBg = editable ? Color.White : Color.FromArgb(248, 250, 251);
+            txtFullName.BackColor = fieldBg;
+            txtAddress.BackColor = fieldBg;
+            txtContact.BackColor = fieldBg;
+            txtEmail.BackColor = fieldBg;
+            ActiveControl = editable ? (Control)txtFullName : btnPrimary;
+            txtTaxpayerId.SelectionLength = 0;
+        }
+
+        private void OnPrimaryButtonClick(object sender, EventArgs e)
+        {
+            if (currentMode == TaxpayerDialogMode.View)
+            {
+                currentMode = TaxpayerDialogMode.Edit;
+                ApplyModeState();
+                txtFullName.Focus();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(txtFullName.Text))
+            {
+                MessageBox.Show("Full Name is required.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtFullName.Focus();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(txtAddress.Text))
+            {
+                MessageBox.Show("Complete Address is required.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtAddress.Focus();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(cboBarangay.Text))
+            {
+                MessageBox.Show("Please select or enter a Barangay.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                cboBarangay.Focus();
+                return;
+            }
+
+            string email = txtEmail.Text.Trim();
+            if (!string.IsNullOrEmpty(email) && (!email.Contains("@") || !email.Contains(".")))
+            {
+                MessageBox.Show("Please enter a valid Email Address or leave it blank.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                txtEmail.Focus();
+                return;
+            }
+
+            ResultProfile = new TaxpayerProfile
+            {
+                InternalId = existingProfile != null ? existingProfile.InternalId : 0,
+                TaxpayerId = txtTaxpayerId.Text.Trim(),
+                FullName = txtFullName.Text.Trim(),
+                TaxpayerType = cboTaxpayerType.SelectedItem.ToString(),
+                CompleteAddress = txtAddress.Text.Trim(),
+                Barangay = cboBarangay.Text.Trim(),
+                DateOfBirth = dtpDob.Checked ? (DateTime?)dtpDob.Value.Date : null,
+                Sex = cboSex.SelectedItem.ToString(),
+                ContactNumber = txtContact.Text.Trim(),
+                EmailAddress = email,
+                DateRegistered = (DateTime)txtDateRegistered.Tag,
+                AccountStatus = cboStatus.SelectedItem.ToString()
+            };
+
+            DialogResult = DialogResult.OK;
+            Close();
         }
     }
 }

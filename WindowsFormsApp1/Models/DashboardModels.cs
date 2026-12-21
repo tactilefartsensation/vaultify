@@ -179,4 +179,20 @@ namespace WindowsFormsApp1.Models
         public List<AssessmentRecordItem> AssessmentRecords { get; set; }
         public List<UserAccountSummary> UserAccounts { get; set; }
     }
+
+    public class TaxpayerProfile
+    {
+        public int InternalId { get; set; }
+        public string TaxpayerId { get; set; }
+        public string FullName { get; set; }
+        public string TaxpayerType { get; set; }
+        public string CompleteAddress { get; set; }
+        public string Barangay { get; set; }
+        public DateTime? DateOfBirth { get; set; }
+        public string Sex { get; set; }
+        public string ContactNumber { get; set; }
+        public string EmailAddress { get; set; }
+        public DateTime DateRegistered { get; set; }
+        public string AccountStatus { get; set; }
+    }
 }

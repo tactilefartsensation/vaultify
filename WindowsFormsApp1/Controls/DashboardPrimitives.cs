@@ -982,8 +982,9 @@ namespace WindowsFormsApp1.Controls
 
                         if (col.IsStatusPill)
                         {
-                            bool isAmber = val.IndexOf("review", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                                           !val.Equals("Reviewed", StringComparison.OrdinalIgnoreCase);
+                            bool isAmber = (val.IndexOf("review", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                            !val.Equals("Reviewed", StringComparison.OrdinalIgnoreCase)) ||
+                                           val.Equals("Inactive", StringComparison.OrdinalIgnoreCase);
                             Color pillBg = isAmber ? VaultifyTheme.AmberPillBg : VaultifyTheme.SoftMintBg;
                             Color pillFg = isAmber ? VaultifyTheme.AmberText : VaultifyTheme.PrimaryTeal;
 

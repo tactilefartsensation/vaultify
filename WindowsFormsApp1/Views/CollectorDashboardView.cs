@@ -1062,31 +1062,13 @@ namespace WindowsFormsApp1.Views
             }
             else if (tabName == "Taxpayers")
             {
-                desc.Text = "Taxpayer directory and accounts requiring 12+ month payment follow-up.";
-                fullTable.Columns = new List<TableColumnDef>
+                TaxpayerDirectoryView dirView = new TaxpayerDirectoryView(repository)
                 {
-                    new TableColumnDef { Header = "Taxpayer", Weight = 1.5f, IsBold = true },
-                    new TableColumnDef { Header = "Last OR", Weight = 1.1f },
-                    new TableColumnDef { Header = "Fund", Weight = 1.35f },
-                    new TableColumnDef { Header = "Category", Weight = 1.45f },
-                    new TableColumnDef { Header = "Last Payment", Weight = 1.05f, RightAlign = true, IsBold = true },
-                    new TableColumnDef { Header = "Status", Weight = 0.95f, IsStatusPill = true }
+                    Dock = DockStyle.Fill
                 };
-                fullTable.Rows = data.Transactions.Select(t => new TableRowData
-                {
-                    Cells = new[] { t.Taxpayer, t.OfficialReceipt, t.Category, t.DisplayFeeCategory, "₱" + t.Amount.ToString("N2"), t.Status },
-                    Tag = t
-                }).ToList();
-                fullTable.RowClicked += (s, row) =>
-                {
-                    if (row?.Tag is CollectorTransactionItem tx)
-                    {
-                        using (var details = new PaymentDetailsDialog(tx, session))
-                        {
-                            details.ShowDialog(FindForm());
-                        }
-                    }
-                };
+                dirView.BackRequested += () => RequestNavTabChange?.Invoke("Dashboard");
+                subViewContainer.Controls.Add(dirView);
+                return;
             }
             else if (tabName == "OR inventory")
             {

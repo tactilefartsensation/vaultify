@@ -8,6 +8,9 @@ namespace WindowsFormsApp1.Services
 {
     public class DashboardRepository
     {
+        private List<TaxpayerProfile> sharedTaxpayers;
+        public event EventHandler TaxpayersChanged;
+
         private const string ConnectionString =
             "Server=localhost;Database=vaultify;User ID=root;Password=password;";
 
@@ -252,6 +255,7 @@ namespace WindowsFormsApp1.Services
                 SELECT
                     p.receipt_number,
                     COALESCE(
+                        NULLIF(TRIM(t.full_name), ''),
                         NULLIF(TRIM(CONCAT(COALESCE(t.first_name, ''), ' ', COALESCE(t.last_name, ''))), ''),
                         t.business_name,
                         NULLIF(TRIM(SUBSTRING_INDEX(COALESCE(p.remarks, ''), ' - ', 1)), ''),
@@ -744,6 +748,315 @@ namespace WindowsFormsApp1.Services
                     new ActivityEntry { Title = "Biometric login verified", Subtitle = (string.IsNullOrWhiteSpace(session.CounterLabel) ? "Counter 02" : session.CounterLabel) + " · Session started", TimeText = verifiedTime, IconKind = "lock" }
                 },
                 FollowUpTaxpayersCount = 7
+            };
+        }
+
+        public List<TaxpayerProfile> LoadTaxpayers()
+        {
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    var list = new List<TaxpayerProfile>();
+                    string query = @"
+                        SELECT taxpayer_id, taxpayer_number, full_name, taxpayer_type,
+                               first_name, last_name, business_name,
+                               address, barangay, date_of_birth, sex,
+                               contact_number, email, date_registered, created_at, status
+                        FROM taxpayers
+                        ORDER BY taxpayer_id DESC;";
+
+                    using (MySqlCommand cmd = new MySqlCommand(query, connection))
+                    using (MySqlDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            string fullName = r["full_name"] != DBNull.Value ? r["full_name"].ToString().Trim() : "";
+                            if (string.IsNullOrWhiteSpace(fullName))
+                            {
+                                string fn = r["first_name"] != DBNull.Value ? r["first_name"].ToString().Trim() : "";
+                                string ln = r["last_name"] != DBNull.Value ? r["last_name"].ToString().Trim() : "";
+                                string bn = r["business_name"] != DBNull.Value ? r["business_name"].ToString().Trim() : "";
+                                fullName = (fn + " " + ln).Trim();
+                                if (string.IsNullOrWhiteSpace(fullName)) fullName = bn;
+                            }
+
+                            string dbType = r["taxpayer_type"] != DBNull.Value ? r["taxpayer_type"].ToString().ToUpperInvariant() : "INDIVIDUAL";
+                            string displayType = dbType == "BUSINESS" ? "Business"
+                                : (dbType == "GOVERNMENT" ? "Government / Institutional" : "Individual");
+
+                            string dbStatus = r["status"] != DBNull.Value ? r["status"].ToString().ToUpperInvariant() : "ACTIVE";
+                            string displayStatus = dbStatus == "INACTIVE" ? "Inactive" : "Active";
+
+                            DateTime? dob = null;
+                            if (r["date_of_birth"] != DBNull.Value) dob = Convert.ToDateTime(r["date_of_birth"]);
+
+                            DateTime regDate = DateTime.Now;
+                            if (r["date_registered"] != DBNull.Value) regDate = Convert.ToDateTime(r["date_registered"]);
+                            else if (r["created_at"] != DBNull.Value) regDate = Convert.ToDateTime(r["created_at"]);
+
+                            list.Add(new TaxpayerProfile
+                            {
+                                InternalId = r.GetInt32("taxpayer_id"),
+                                TaxpayerId = r["taxpayer_number"] != DBNull.Value ? r["taxpayer_number"].ToString() : "",
+                                FullName = fullName,
+                                TaxpayerType = displayType,
+                                CompleteAddress = r["address"] != DBNull.Value ? r["address"].ToString() : "",
+                                Barangay = r["barangay"] != DBNull.Value ? r["barangay"].ToString() : "",
+                                DateOfBirth = dob,
+                                Sex = r["sex"] != DBNull.Value ? r["sex"].ToString() : "Prefer not to say",
+                                ContactNumber = r["contact_number"] != DBNull.Value ? r["contact_number"].ToString() : "",
+                                EmailAddress = r["email"] != DBNull.Value ? r["email"].ToString() : "",
+                                DateRegistered = regDate,
+                                AccountStatus = displayStatus
+                            });
+                        }
+                    }
+                    sharedTaxpayers = list;
+                    return list.ToList();
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("LoadTaxpayers fallback to shared in-memory list: " + ex.Message);
+            }
+
+            EnsureSharedTaxpayersSeeded();
+            return sharedTaxpayers.ToList();
+        }
+
+        public string GenerateNextTaxpayerId()
+        {
+            string prefix = "TP-" + DateTime.Now.Year + "-";
+            int nextSeq = 1;
+
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    string sql = @"
+                        SELECT taxpayer_number
+                        FROM taxpayers
+                        WHERE taxpayer_number LIKE @prefix
+                        ORDER BY taxpayer_number DESC
+                        LIMIT 1;";
+                    using (MySqlCommand cmd = new MySqlCommand(sql, connection))
+                    {
+                        cmd.Parameters.AddWithValue("@prefix", prefix + "%");
+                        object res = cmd.ExecuteScalar();
+                        if (res != null && res != DBNull.Value)
+                        {
+                            string last = res.ToString();
+                            string tail = last.Substring(prefix.Length);
+                            if (int.TryParse(tail, out int parsed))
+                            {
+                                nextSeq = parsed + 1;
+                            }
+                        }
+                    }
+                    return prefix + nextSeq.ToString("D4");
+                }
+            }
+            catch
+            {
+                EnsureSharedTaxpayersSeeded();
+                foreach (var tp in sharedTaxpayers)
+                {
+                    if (!string.IsNullOrEmpty(tp.TaxpayerId) && tp.TaxpayerId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string tail = tp.TaxpayerId.Substring(prefix.Length);
+                        if (int.TryParse(tail, out int parsed) && parsed >= nextSeq)
+                        {
+                            nextSeq = parsed + 1;
+                        }
+                    }
+                }
+                return prefix + nextSeq.ToString("D4");
+            }
+        }
+
+        public bool TrySaveTaxpayer(TaxpayerProfile profile, bool isNew, out string error)
+        {
+            error = null;
+            string dbType = profile.TaxpayerType == "Business" ? "BUSINESS"
+                : (profile.TaxpayerType == "Government / Institutional" ? "GOVERNMENT" : "INDIVIDUAL");
+            string dbStatus = string.Equals(profile.AccountStatus, "Inactive", StringComparison.OrdinalIgnoreCase) ? "INACTIVE" : "ACTIVE";
+
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    if (isNew)
+                    {
+                        string insertSql = @"
+                            INSERT INTO taxpayers
+                                (taxpayer_number, full_name, taxpayer_type, address, barangay, date_of_birth, sex, contact_number, email, date_registered, status)
+                            VALUES
+                                (@number, @fullName, @type, @address, @barangay, @dob, @sex, @contact, @email, @registered, @status);";
+                        using (MySqlCommand cmd = new MySqlCommand(insertSql, connection))
+                        {
+                            cmd.Parameters.AddWithValue("@number", profile.TaxpayerId);
+                            cmd.Parameters.AddWithValue("@fullName", profile.FullName);
+                            cmd.Parameters.AddWithValue("@type", dbType);
+                            cmd.Parameters.AddWithValue("@address", profile.CompleteAddress);
+                            cmd.Parameters.AddWithValue("@barangay", profile.Barangay ?? "");
+                            cmd.Parameters.AddWithValue("@dob", profile.DateOfBirth.HasValue ? (object)profile.DateOfBirth.Value.Date : DBNull.Value);
+                            cmd.Parameters.AddWithValue("@sex", string.IsNullOrWhiteSpace(profile.Sex) ? (object)DBNull.Value : profile.Sex);
+                            cmd.Parameters.AddWithValue("@contact", string.IsNullOrWhiteSpace(profile.ContactNumber) ? (object)DBNull.Value : profile.ContactNumber);
+                            cmd.Parameters.AddWithValue("@email", string.IsNullOrWhiteSpace(profile.EmailAddress) ? (object)DBNull.Value : profile.EmailAddress);
+                            cmd.Parameters.AddWithValue("@registered", profile.DateRegistered);
+                            cmd.Parameters.AddWithValue("@status", dbStatus);
+                            cmd.ExecuteNonQuery();
+                            profile.InternalId = (int)cmd.LastInsertedId;
+                        }
+                    }
+                    else
+                    {
+                        string updateSql = @"
+                            UPDATE taxpayers
+                            SET full_name = @fullName,
+                                taxpayer_type = @type,
+                                address = @address,
+                                barangay = @barangay,
+                                date_of_birth = @dob,
+                                sex = @sex,
+                                contact_number = @contact,
+                                email = @email,
+                                status = @status
+                            WHERE taxpayer_number = @number;";
+                        using (MySqlCommand cmd = new MySqlCommand(updateSql, connection))
+                        {
+                            cmd.Parameters.AddWithValue("@number", profile.TaxpayerId);
+                            cmd.Parameters.AddWithValue("@fullName", profile.FullName);
+                            cmd.Parameters.AddWithValue("@type", dbType);
+                            cmd.Parameters.AddWithValue("@address", profile.CompleteAddress);
+                            cmd.Parameters.AddWithValue("@barangay", profile.Barangay ?? "");
+                            cmd.Parameters.AddWithValue("@dob", profile.DateOfBirth.HasValue ? (object)profile.DateOfBirth.Value.Date : DBNull.Value);
+                            cmd.Parameters.AddWithValue("@sex", string.IsNullOrWhiteSpace(profile.Sex) ? (object)DBNull.Value : profile.Sex);
+                            cmd.Parameters.AddWithValue("@contact", string.IsNullOrWhiteSpace(profile.ContactNumber) ? (object)DBNull.Value : profile.ContactNumber);
+                            cmd.Parameters.AddWithValue("@email", string.IsNullOrWhiteSpace(profile.EmailAddress) ? (object)DBNull.Value : profile.EmailAddress);
+                            cmd.Parameters.AddWithValue("@status", dbStatus);
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+
+                    TaxpayersChanged?.Invoke(this, EventArgs.Empty);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                EnsureSharedTaxpayersSeeded();
+                if (isNew)
+                {
+                    profile.InternalId = sharedTaxpayers.Count > 0 ? sharedTaxpayers.Max(x => x.InternalId) + 1 : 1;
+                    sharedTaxpayers.Insert(0, profile);
+                }
+                else
+                {
+                    var existing = sharedTaxpayers.FirstOrDefault(x => x.TaxpayerId == profile.TaxpayerId);
+                    if (existing != null)
+                    {
+                        existing.FullName = profile.FullName;
+                        existing.TaxpayerType = profile.TaxpayerType;
+                        existing.CompleteAddress = profile.CompleteAddress;
+                        existing.Barangay = profile.Barangay;
+                        existing.DateOfBirth = profile.DateOfBirth;
+                        existing.Sex = profile.Sex;
+                        existing.ContactNumber = profile.ContactNumber;
+                        existing.EmailAddress = profile.EmailAddress;
+                        existing.AccountStatus = profile.AccountStatus;
+                    }
+                }
+                TaxpayersChanged?.Invoke(this, EventArgs.Empty);
+                return false;
+            }
+        }
+
+        private void EnsureSharedTaxpayersSeeded()
+        {
+            if (sharedTaxpayers != null) return;
+            sharedTaxpayers = new List<TaxpayerProfile>
+            {
+                new TaxpayerProfile
+                {
+                    InternalId = 1,
+                    TaxpayerId = "TP-2026-0001",
+                    FullName = "Maria Santos",
+                    TaxpayerType = "Individual",
+                    CompleteAddress = "14 W. D. Santos St., Sitio Centro",
+                    Barangay = "Ilwas",
+                    DateOfBirth = new DateTime(1984, 3, 12),
+                    Sex = "Female",
+                    ContactNumber = "0917-555-0142",
+                    EmailAddress = "maria.santos@email.com",
+                    DateRegistered = new DateTime(2026, 1, 15, 9, 12, 0),
+                    AccountStatus = "Active"
+                },
+                new TaxpayerProfile
+                {
+                    InternalId = 2,
+                    TaxpayerId = "TP-2026-0002",
+                    FullName = "Jose Reyes",
+                    TaxpayerType = "Individual",
+                    CompleteAddress = "88 Rizal Ave., Poblacion",
+                    Barangay = "Asinan Poblacion",
+                    DateOfBirth = new DateTime(1979, 8, 24),
+                    Sex = "Male",
+                    ContactNumber = "0918-555-0198",
+                    EmailAddress = "jose.reyes@email.com",
+                    DateRegistered = new DateTime(2026, 2, 3, 10, 35, 0),
+                    AccountStatus = "Active"
+                },
+                new TaxpayerProfile
+                {
+                    InternalId = 3,
+                    TaxpayerId = "TP-2026-0003",
+                    FullName = "Subic Bay Logistics Corp.",
+                    TaxpayerType = "Business",
+                    CompleteAddress = "Lot 12 Industrial Zone, National Hwy.",
+                    Barangay = "Calapandayan",
+                    DateOfBirth = null,
+                    Sex = "Prefer not to say",
+                    ContactNumber = "047-232-8840",
+                    EmailAddress = "billing@subiclogistics.ph",
+                    DateRegistered = new DateTime(2026, 3, 19, 14, 20, 0),
+                    AccountStatus = "Active"
+                },
+                new TaxpayerProfile
+                {
+                    InternalId = 4,
+                    TaxpayerId = "TP-2026-0004",
+                    FullName = "Elena Mendoza",
+                    TaxpayerType = "Individual",
+                    CompleteAddress = "25 Purok 3, San Isidro Road",
+                    Barangay = "San Isidro",
+                    DateOfBirth = new DateTime(1990, 11, 5),
+                    Sex = "Female",
+                    ContactNumber = "0920-555-0167",
+                    EmailAddress = "elena.mendoza@email.com",
+                    DateRegistered = new DateTime(2026, 4, 8, 8, 45, 0),
+                    AccountStatus = "Active"
+                },
+                new TaxpayerProfile
+                {
+                    InternalId = 5,
+                    TaxpayerId = "TP-2026-0005",
+                    FullName = "Carlo Garcia",
+                    TaxpayerType = "Individual",
+                    CompleteAddress = "102 National Hwy., Brgy. Wawa Area",
+                    Barangay = "Wawandue",
+                    DateOfBirth = new DateTime(1972, 6, 30),
+                    Sex = "Male",
+                    ContactNumber = "0915-555-0114",
+                    EmailAddress = "carlo.garcia@email.com",
+                    DateRegistered = new DateTime(2025, 10, 2, 11, 5, 0),
+                    AccountStatus = "Inactive"
+                }
             };
         }
 
