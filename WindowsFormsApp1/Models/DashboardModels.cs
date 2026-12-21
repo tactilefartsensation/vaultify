@@ -6,7 +6,8 @@ namespace WindowsFormsApp1.Models
     public enum DashboardRoleMode
     {
         Collector,
-        Assessor
+        Assessor,
+        Supervisor
     }
 
     public class EmployeeSession
@@ -57,6 +58,8 @@ namespace WindowsFormsApp1.Models
         public string RightValueText { get; set; }
         public string SubLabel { get; set; }
         public double Ratio { get; set; }
+        public string BarColorHex { get; set; }
+        public bool BoldRightValue { get; set; }
     }
 
     public class ActivityEntry
@@ -129,5 +132,41 @@ namespace WindowsFormsApp1.Models
         public List<AssessmentRecordItem> Assessments { get; set; }
         public List<AssessmentRecordItem> PriorityReviewItems { get; set; }
         public List<ActivityEntry> RecentActivities { get; set; }
+    }
+
+    public class SystemActivityItem
+    {
+        public string TimeText { get; set; }
+        public string Activity { get; set; }
+        public string Module { get; set; }
+        public string PerformedBy { get; set; }
+        public string Status { get; set; }
+    }
+
+    public class UserAccountSummary
+    {
+        public int EmployeeId { get; set; }
+        public string FullName { get; set; }
+        public string Username { get; set; }
+        public string Role { get; set; }
+        public string Status { get; set; }
+        public bool HasBiometric { get; set; }
+    }
+
+    public class SupervisorDashboardData
+    {
+        public bool UsingSampleData { get; set; }
+        public string PeriodLabel { get; set; }
+        public decimal TotalCollections { get; set; }
+        public int TaxpayerRecordsCount { get; set; }
+        public int PropertiesAssessedCount { get; set; }
+        public int AssessmentReviewsCount { get; set; }
+        public int CollectionExceptionsCount { get; set; }
+        public int OpenReviewCount => AssessmentReviewsCount + CollectionExceptionsCount;
+        public List<BreakdownItem> CollectionsByFund { get; set; }
+        public List<SystemActivityItem> RecentSystemActivity { get; set; }
+        public List<CollectorTransactionItem> CollectionRecords { get; set; }
+        public List<AssessmentRecordItem> AssessmentRecords { get; set; }
+        public List<UserAccountSummary> UserAccounts { get; set; }
     }
 }

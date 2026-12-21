@@ -32,6 +32,7 @@ namespace WindowsFormsApp1
         private Panel contentHost;
         private CollectorDashboardView collectorView;
         private AssessorDashboardView assessorView;
+        private SupervisorDashboardView supervisorView;
 
         private Panel footerBar;
         private Label lblFooterLeft;
@@ -63,7 +64,12 @@ namespace WindowsFormsApp1
             bool isPrivilegedPreview = roleUpper == "SYSADMIN" || roleUpper == "SUPERVISOR";
             rolePreviewToggle.Visible = isPrivilegedPreview;
 
-            if (roleUpper == "ASSESSOR")
+            if (isPrivilegedPreview)
+            {
+                rolePreviewToggle.SelectedIndex = 0;
+                SwitchRoleView(DashboardRoleMode.Supervisor);
+            }
+            else if (roleUpper == "ASSESSOR")
             {
                 SwitchRoleView(DashboardRoleMode.Assessor);
             }
@@ -114,22 +120,25 @@ namespace WindowsFormsApp1
             {
                 Location = new Point(210, 14),
                 Height = 36,
-                Width = 520,
+                Width = 500,
                 BackColor = Color.White
             };
 
             rolePreviewToggle = new SegmentedToggle
             {
-                Items = new[] { "Collector", "Assessor" },
+                Items = new[] { "Supervisor", "Collector", "Assessor" },
                 SelectedIndex = 0,
-                Size = new Size(156, 30),
+                Size = new Size(228, 30),
                 Visible = false
             };
             rolePreviewToggle.SelectedIndexChanged += (s, e) =>
             {
-                SwitchRoleView(rolePreviewToggle.SelectedIndex == 0
-                    ? DashboardRoleMode.Collector
-                    : DashboardRoleMode.Assessor);
+                if (rolePreviewToggle.SelectedIndex == 0)
+                    SwitchRoleView(DashboardRoleMode.Supervisor);
+                else if (rolePreviewToggle.SelectedIndex == 1)
+                    SwitchRoleView(DashboardRoleMode.Collector);
+                else
+                    SwitchRoleView(DashboardRoleMode.Assessor);
             };
 
             bellButton = new Panel
@@ -144,9 +153,19 @@ namespace WindowsFormsApp1
             };
             bellButton.Click += (s, e) =>
             {
-                string msg = activeRoleMode == DashboardRoleMode.Collector
-                    ? "7 taxpayers have no recorded payment in 12+ months and may need follow-up."
-                    : "23 property assessments are awaiting your review and 14 are flagged for reassessment.";
+                string msg;
+                if (activeRoleMode == DashboardRoleMode.Supervisor)
+                {
+                    msg = "28 items need your review: 23 property assessments and 5 collection exceptions.";
+                }
+                else if (activeRoleMode == DashboardRoleMode.Collector)
+                {
+                    msg = "7 taxpayers have no recorded payment in 12+ months and may need follow-up.";
+                }
+                else
+                {
+                    msg = "23 property assessments are awaiting your review and 14 are flagged for reassessment.";
+                }
                 MessageBox.Show(msg, "Notifications", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
@@ -251,8 +270,36 @@ namespace WindowsFormsApp1
 
             contentHost.Controls.Clear();
 
-            if (mode == DashboardRoleMode.Collector)
+            if (mode == DashboardRoleMode.Supervisor)
             {
+                BackColor = Color.White;
+                contentHost.BackColor = Color.White;
+                footerBar.BackColor = Color.White;
+
+                BuildNavTabs(new[] { "Dashboard", "Collections", "Assessments", "Users", "Audit log" });
+
+                if (supervisorView == null)
+                {
+                    supervisorView = new SupervisorDashboardView(session, repository);
+                    supervisorView.Dock = DockStyle.Fill;
+                    supervisorView.RequestNavTabChange += tab => SelectNavTab(tab);
+                }
+
+                supervisorView.SetActiveNavTab("Dashboard");
+                contentHost.Controls.Add(supervisorView);
+                supervisorView.LayoutDashboard();
+
+                lblFooterRight.Text = supervisorView.IsUsingSampleData
+                    ? "Illustrative sample data · Supervisor / Sys Admin view"
+                    : "Live database · Supervisor / Sys Admin view";
+                Text = "Vaultify - Supervisor Dashboard";
+            }
+            else if (mode == DashboardRoleMode.Collector)
+            {
+                BackColor = VaultifyTheme.PageBg;
+                contentHost.BackColor = VaultifyTheme.PageBg;
+                footerBar.BackColor = VaultifyTheme.PageBg;
+
                 BuildNavTabs(new[] { "Dashboard", "Collections", "Taxpayers", "OR inventory", "My reports" });
 
                 if (collectorView == null)
@@ -273,6 +320,10 @@ namespace WindowsFormsApp1
             }
             else
             {
+                BackColor = VaultifyTheme.PageBg;
+                contentHost.BackColor = VaultifyTheme.PageBg;
+                footerBar.BackColor = VaultifyTheme.PageBg;
+
                 BuildNavTabs(new[] { "Dashboard", "Assessments", "Taxpayers", "Property records", "My reports" });
 
                 if (assessorView == null)
@@ -304,7 +355,7 @@ namespace WindowsFormsApp1
             foreach (string tab in tabs)
             {
                 string tabName = tab;
-                int w = TextRenderer.MeasureText(tabName, new Font("Segoe UI", 9f, FontStyle.Bold)).Width + 26;
+                int w = TextRenderer.MeasureText(tabName, new Font("Segoe UI", 9f, FontStyle.Bold)).Width + 24;
                 PillButton btn = new PillButton
                 {
                     Text = tabName,
@@ -319,7 +370,7 @@ namespace WindowsFormsApp1
                 navButtons.Add(btn);
                 x += w + 4;
             }
-            navTabsPanel.Width = x + 10;
+            navTabsPanel.Width = x + 6;
         }
 
         private void SelectNavTab(string tabName)
@@ -333,7 +384,11 @@ namespace WindowsFormsApp1
                 btn.Invalidate();
             }
 
-            if (activeRoleMode == DashboardRoleMode.Collector && collectorView != null)
+            if (activeRoleMode == DashboardRoleMode.Supervisor && supervisorView != null)
+            {
+                supervisorView.SetActiveNavTab(tabName);
+            }
+            else if (activeRoleMode == DashboardRoleMode.Collector && collectorView != null)
             {
                 collectorView.SetActiveNavTab(tabName);
             }
@@ -359,13 +414,30 @@ namespace WindowsFormsApp1
             if (topNavBar == null || footerBar == null) return;
 
             int w = ClientSize.Width;
+            int chipWidth = w < 1260 ? 132 : 190;
+            userChipPanel.Width = chipWidth;
+            lblUserName.Width = chipWidth - 26;
+            lblUserRole.Width = chipWidth - 26;
+
             btnLogout.Location = new Point(w - btnLogout.Width - 20, 15);
             userChipPanel.Location = new Point(btnLogout.Left - userChipPanel.Width - 10, 11);
             bellButton.Location = new Point(userChipPanel.Left - bellButton.Width - 10, 15);
 
             if (rolePreviewToggle.Visible)
             {
-                rolePreviewToggle.Location = new Point(bellButton.Left - rolePreviewToggle.Width - 14, 17);
+                int toggleRight = bellButton.Left - 14;
+                int toggleLeft = toggleRight - rolePreviewToggle.Width;
+                if (toggleLeft < navTabsPanel.Right + 6)
+                {
+                    rolePreviewToggle.Width = Math.Max(186, toggleRight - (navTabsPanel.Right + 6));
+                    toggleLeft = toggleRight - rolePreviewToggle.Width;
+                }
+                else
+                {
+                    rolePreviewToggle.Width = 228;
+                    toggleLeft = toggleRight - rolePreviewToggle.Width;
+                }
+                rolePreviewToggle.Location = new Point(toggleLeft, 17);
             }
 
             lblFooterRight.Location = new Point(w - lblFooterRight.Width - 28, 10);

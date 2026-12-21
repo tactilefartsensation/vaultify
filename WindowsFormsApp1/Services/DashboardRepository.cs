@@ -542,6 +542,159 @@ namespace WindowsFormsApp1.Services
             };
         }
 
+        public SupervisorDashboardData LoadSupervisorDashboard(EmployeeSession session)
+        {
+            SupervisorDashboardData data = CreateSampleSupervisorData(session);
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    var users = new List<UserAccountSummary>();
+                    string userQuery = @"
+                        SELECT employee_id, full_name, username, role, status,
+                               CASE WHEN fingerprint_template IS NOT NULL THEN 1 ELSE 0 END AS has_fp
+                        FROM employees
+                        ORDER BY employee_id ASC;";
+                    using (MySqlCommand cmd = new MySqlCommand(userQuery, connection))
+                    using (MySqlDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            users.Add(new UserAccountSummary
+                            {
+                                EmployeeId = r.GetInt32("employee_id"),
+                                FullName = r["full_name"] != DBNull.Value ? r["full_name"].ToString() : "",
+                                Username = r["username"] != DBNull.Value ? r["username"].ToString() : "",
+                                Role = r["role"] != DBNull.Value ? r["role"].ToString() : "COLLECTOR",
+                                Status = r["status"] != DBNull.Value ? r["status"].ToString() : "ACTIVE",
+                                HasBiometric = Convert.ToInt32(r["has_fp"]) == 1
+                            });
+                        }
+                    }
+                    if (users.Count > 0)
+                    {
+                        data.UserAccounts = users;
+                    }
+
+                    long totalTx = 0;
+                    using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM payments;", connection))
+                    {
+                        totalTx = Convert.ToInt64(cmd.ExecuteScalar());
+                    }
+
+                    long totalTaxpayers = 0;
+                    using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM taxpayers;", connection))
+                    {
+                        totalTaxpayers = Convert.ToInt64(cmd.ExecuteScalar());
+                    }
+
+                    long totalAssessments = 0;
+                    try
+                    {
+                        using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM property_assessments;", connection))
+                        {
+                            totalAssessments = Convert.ToInt64(cmd.ExecuteScalar());
+                        }
+                    }
+                    catch { }
+
+                    if (totalTx > 0 || totalTaxpayers > 0 || totalAssessments > 0)
+                    {
+                        data.UsingSampleData = false;
+                        if (totalTaxpayers > 0) data.TaxpayerRecordsCount = (int)totalTaxpayers;
+                        if (totalAssessments > 0) data.PropertiesAssessedCount = (int)totalAssessments;
+
+                        if (totalTx > 0)
+                        {
+                            using (MySqlCommand cmd = new MySqlCommand("SELECT COALESCE(SUM(amount_paid), 0) FROM payments;", connection))
+                            {
+                                data.TotalCollections = Convert.ToDecimal(cmd.ExecuteScalar());
+                            }
+                        }
+
+                        if (totalAssessments > 0)
+                        {
+                            using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM property_assessments WHERE status <> 'Reviewed';", connection))
+                            {
+                                data.AssessmentReviewsCount = Convert.ToInt32(cmd.ExecuteScalar());
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("LoadSupervisorDashboard fallback to sample: " + ex.Message);
+            }
+
+            return data;
+        }
+
+        public bool TryUpdateEmployeeRole(int employeeId, string newRole, out string error)
+        {
+            error = null;
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    using (MySqlCommand cmd = new MySqlCommand("UPDATE employees SET role = @role WHERE employee_id = @id;", connection))
+                    {
+                        cmd.Parameters.AddWithValue("@role", newRole);
+                        cmd.Parameters.AddWithValue("@id", employeeId);
+                        cmd.ExecuteNonQuery();
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private SupervisorDashboardData CreateSampleSupervisorData(EmployeeSession session)
+        {
+            var collectorSample = CreateSampleCollectorData(session);
+            var assessorSample = CreateSampleAssessorData(session);
+
+            return new SupervisorDashboardData
+            {
+                UsingSampleData = true,
+                PeriodLabel = "AY 2026–2027",
+                TotalCollections = 4862350m,
+                TaxpayerRecordsCount = 3248,
+                PropertiesAssessedCount = 1284,
+                AssessmentReviewsCount = 23,
+                CollectionExceptionsCount = 5,
+                CollectionsByFund = new List<BreakdownItem>
+                {
+                    new BreakdownItem { Title = "Real Property Tax", RightValueText = "₱2,845,600", Ratio = 1.0, BarColorHex = "#0D7A6F", BoldRightValue = true },
+                    new BreakdownItem { Title = "Cedula", RightValueText = "₱356,250", Ratio = 0.125, BarColorHex = "#78C9C0", BoldRightValue = true },
+                    new BreakdownItem { Title = "Local / General Fund", RightValueText = "₱1,120,500", Ratio = 0.394, BarColorHex = "#9CD3C7", BoldRightValue = true },
+                    new BreakdownItem { Title = "Kolehiyo ng Subic (KNS)", RightValueText = "₱540,000", Ratio = 0.19, BarColorHex = "#C2E3D9", BoldRightValue = true }
+                },
+                RecentSystemActivity = new List<SystemActivityItem>
+                {
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 10:42 AM", Activity = "Assessment reviewed · TD-04-1182", Module = "Property assessments", PerformedBy = "M. Santos", Status = "Completed" },
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 9:35 AM", Activity = "Payment void request · OR-02658", Module = "Collections", PerformedBy = "Ana Dela Cruz", Status = "For review" },
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 8:02 AM", Activity = "Biometric sign-in verified", Module = "Authentication", PerformedBy = "System administrator", Status = "Verified" }
+                },
+                CollectionRecords = collectorSample.Transactions,
+                AssessmentRecords = assessorSample.Assessments,
+                UserAccounts = new List<UserAccountSummary>
+                {
+                    new UserAccountSummary { EmployeeId = 1, FullName = "System administrator", Username = "sysadmin", Role = "SYSADMIN", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 2, FullName = "Ana Dela Cruz", Username = "adelacruz", Role = "COLLECTOR", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 3, FullName = "M. Santos", Username = "msantos", Role = "ASSESSOR", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 4, FullName = "R. Villanueva", Username = "rvillanueva", Role = "SUPERVISOR", Status = "ACTIVE", HasBiometric = false }
+                }
+            };
+        }
+
         private AssessorDashboardData CreateSampleAssessorData(EmployeeSession session)
         {
             return new AssessorDashboardData
