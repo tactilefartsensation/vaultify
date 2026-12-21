@@ -119,6 +119,9 @@
     <Compile Include="Views\CollectorDashboardView.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="Views\SupervisorDashboardView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <EmbeddedResource Include="Dashboard.resx">
       <DependentUpon>Dashboard.cs</DependentUpon>
     </EmbeddedResource>

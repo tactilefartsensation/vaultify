@@ -11,6 +11,136 @@ namespace WindowsFormsApp1.Services
         private const string ConnectionString =
             "Server=localhost;Database=vaultify;User ID=root;Password=password;";
 
+        private static readonly string[] DefaultGeneralFundCategories = new[]
+        {
+            "TAGPUAN SA SUBIC AY' REGISTRATION FEE",
+            "LCR",
+            "MAYORS CLEARANCE",
+            "SECRETARIES FEE",
+            "MARKET STALL FEE",
+            "BUSINESS TAX",
+            "BUSINESS PENALTY",
+            "SANITATION FEE",
+            "BUILDING PERMIT",
+            "BUSINESS PLATE/ STICKER",
+            "MAYORS PERMIT",
+            "ZONING",
+            "LOT RENTAL",
+            "MAYORS WORKING PERMIT",
+            "TRAFFIC VIOLATION",
+            "TRICYCLE",
+            "FISHING",
+            "MED FEE",
+            "PHIL. HEALTH INSURANCE CORP.",
+            "PCSO",
+            "PEDDLER",
+            "GARBAGE FEE",
+            "SOCIAL HYGIENE"
+        };
+
+        public List<string> GetGeneralFundCategories()
+        {
+            List<string> categories = new List<string>();
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    EnsureGeneralFundCategoriesTable(connection);
+
+                    string query = @"
+                        SELECT name
+                        FROM general_fund_categories
+                        WHERE is_active = 1
+                        ORDER BY display_order ASC, category_id ASC;";
+
+                    using (MySqlCommand cmd = new MySqlCommand(query, connection))
+                    using (MySqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            string name = reader["name"] != DBNull.Value ? reader["name"].ToString() : "";
+                            if (!string.IsNullOrWhiteSpace(name))
+                            {
+                                categories.Add(name);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("GetGeneralFundCategories fallback: " + ex.Message);
+            }
+
+            if (categories.Count == 0)
+            {
+                categories.AddRange(DefaultGeneralFundCategories);
+            }
+
+            return categories;
+        }
+
+        private void EnsureGeneralFundCategoriesTable(MySqlConnection connection)
+        {
+            string createTable = @"
+                CREATE TABLE IF NOT EXISTS general_fund_categories (
+                    category_id INT AUTO_INCREMENT PRIMARY KEY,
+                    name VARCHAR(150) NOT NULL UNIQUE,
+                    display_order INT NOT NULL DEFAULT 0,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );";
+
+            using (MySqlCommand cmd = new MySqlCommand(createTable, connection))
+            {
+                cmd.ExecuteNonQuery();
+            }
+
+            using (MySqlCommand countCmd = new MySqlCommand("SELECT COUNT(*) FROM general_fund_categories;", connection))
+            {
+                long count = Convert.ToInt64(countCmd.ExecuteScalar());
+                if (count == 0)
+                {
+                    for (int i = 0; i < DefaultGeneralFundCategories.Length; i++)
+                    {
+                        using (MySqlCommand insCmd = new MySqlCommand(
+                            "INSERT IGNORE INTO general_fund_categories (name, display_order) VALUES (@name, @ord);",
+                            connection))
+                        {
+                            insCmd.Parameters.AddWithValue("@name", DefaultGeneralFundCategories[i]);
+                            insCmd.Parameters.AddWithValue("@ord", i + 1);
+                            insCmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+            }
+        }
+
+        private void EnsurePaymentsFeeCategoryColumn(MySqlConnection connection)
+        {
+            string checkQuery = @"
+                SELECT COUNT(*)
+                FROM INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND TABLE_NAME = 'payments'
+                  AND COLUMN_NAME = 'fee_category';";
+
+            using (MySqlCommand checkCmd = new MySqlCommand(checkQuery, connection))
+            {
+                long exists = Convert.ToInt64(checkCmd.ExecuteScalar());
+                if (exists == 0)
+                {
+                    using (MySqlCommand alterCmd = new MySqlCommand(
+                        "ALTER TABLE payments ADD COLUMN fee_category VARCHAR(150) NULL AFTER bracket_id;",
+                        connection))
+                    {
+                        alterCmd.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+
         public EmployeeSession GetEmployeeSession(int employeeId, bool isBiometricSession)
         {
             EmployeeSession session = new EmployeeSession
@@ -110,6 +240,8 @@ namespace WindowsFormsApp1.Services
 
         private CollectorDashboardData LoadLiveCollectorDashboard(MySqlConnection connection, EmployeeSession session)
         {
+            EnsurePaymentsFeeCategoryColumn(connection);
+
             CollectorDashboardData data = CreateSampleCollectorData(session);
             data.UsingSampleData = false;
             data.DisplayDate = DateTime.Today;
@@ -122,9 +254,11 @@ namespace WindowsFormsApp1.Services
                     COALESCE(
                         NULLIF(TRIM(CONCAT(COALESCE(t.first_name, ''), ' ', COALESCE(t.last_name, ''))), ''),
                         t.business_name,
+                        NULLIF(TRIM(SUBSTRING_INDEX(COALESCE(p.remarks, ''), ' - ', 1)), ''),
                         'Walk-in Taxpayer'
                     ) AS taxpayer_name,
                     COALESCE(tb.name, 'General Collection') AS category_name,
+                    p.fee_category,
                     p.amount_paid,
                     p.payment_date
                 FROM payments p
@@ -150,6 +284,7 @@ namespace WindowsFormsApp1.Services
                         decimal amount = r.GetDecimal("amount_paid");
                         DateTime dt = r.GetDateTime("payment_date");
                         string cat = r["category_name"].ToString();
+                        string feeCat = r["fee_category"] != DBNull.Value ? r["fee_category"].ToString() : null;
                         string receipt = r["receipt_number"].ToString();
                         string taxpayer = r["taxpayer_name"].ToString();
 
@@ -158,6 +293,7 @@ namespace WindowsFormsApp1.Services
                             OfficialReceipt = receipt,
                             Taxpayer = taxpayer,
                             Category = cat,
+                            FeeCategory = feeCat,
                             Amount = amount,
                             TimeText = dt.ToString("h:mm tt"),
                             Status = "Recorded"
@@ -388,28 +524,31 @@ namespace WindowsFormsApp1.Services
                 using (MySqlConnection connection = new MySqlConnection(ConnectionString))
                 {
                     connection.Open();
+                    EnsurePaymentsFeeCategoryColumn(connection);
 
-                    int? bracketId = null;
-                    using (MySqlCommand bCmd = new MySqlCommand("SELECT bracket_id FROM tax_brackets LIMIT 1;", connection))
-                    {
-                        object res = bCmd.ExecuteScalar();
-                        if (res != null && res != DBNull.Value)
-                        {
-                            bracketId = Convert.ToInt32(res);
-                        }
-                    }
+                    int? bracketId = ResolveBracketId(connection, tx.Category);
 
                     string insert = @"
-                        INSERT INTO payments (receipt_number, bracket_id, processed_by, amount_paid, payment_method, remarks)
-                        VALUES (@receipt, @bracketId, @empId, @amount, 'CASH', @remarks);";
+                        INSERT INTO payments (receipt_number, bracket_id, fee_category, processed_by, amount_paid, payment_method, remarks)
+                        VALUES (@receipt, @bracketId, @feeCategory, @empId, @amount, 'CASH', @remarks);";
+
+                    string remarks = tx.Taxpayer + " - " + tx.Category;
+                    if (!string.IsNullOrWhiteSpace(tx.FeeCategory))
+                    {
+                        remarks += " (" + tx.FeeCategory + ")";
+                    }
 
                     using (MySqlCommand cmd = new MySqlCommand(insert, connection))
                     {
                         cmd.Parameters.AddWithValue("@receipt", tx.OfficialReceipt);
                         cmd.Parameters.AddWithValue("@bracketId", bracketId.HasValue ? (object)bracketId.Value : DBNull.Value);
+                        cmd.Parameters.AddWithValue(
+                            "@feeCategory",
+                            string.IsNullOrWhiteSpace(tx.FeeCategory) ? (object)DBNull.Value : tx.FeeCategory
+                        );
                         cmd.Parameters.AddWithValue("@empId", session.EmployeeId);
                         cmd.Parameters.AddWithValue("@amount", tx.Amount);
-                        cmd.Parameters.AddWithValue("@remarks", tx.Taxpayer + " - " + tx.Category);
+                        cmd.Parameters.AddWithValue("@remarks", remarks);
                         cmd.ExecuteNonQuery();
                     }
                     return true;
@@ -420,6 +559,37 @@ namespace WindowsFormsApp1.Services
                 error = ex.Message;
                 return false;
             }
+        }
+
+        private int? ResolveBracketId(MySqlConnection connection, string fundCategory)
+        {
+            string code = "GEN_COLLECTION";
+            if (!string.IsNullOrWhiteSpace(fundCategory) &&
+                fundCategory.IndexOf("Real Property", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                code = "RPT_FORM_5A";
+            }
+
+            using (MySqlCommand cmd = new MySqlCommand("SELECT bracket_id FROM tax_brackets WHERE code = @code LIMIT 1;", connection))
+            {
+                cmd.Parameters.AddWithValue("@code", code);
+                object res = cmd.ExecuteScalar();
+                if (res != null && res != DBNull.Value)
+                {
+                    return Convert.ToInt32(res);
+                }
+            }
+
+            using (MySqlCommand fallbackCmd = new MySqlCommand("SELECT bracket_id FROM tax_brackets LIMIT 1;", connection))
+            {
+                object res = fallbackCmd.ExecuteScalar();
+                if (res != null && res != DBNull.Value)
+                {
+                    return Convert.ToInt32(res);
+                }
+            }
+
+            return null;
         }
 
         public bool TrySaveAssessment(EmployeeSession session, AssessmentRecordItem record, out string error)
@@ -476,6 +646,7 @@ namespace WindowsFormsApp1.Services
                 ReceiptsIssuedToday = 18,
                 OrNumbersAvailable = 82,
                 NextOrNumber = "2026-041219",
+                GeneralFundCategories = GetGeneralFundCategories(),
                 DailyTrend = new List<TrendBarPoint>
                 {
                     new TrendBarPoint { Label = "18", Value = 12200m },
@@ -539,6 +710,159 @@ namespace WindowsFormsApp1.Services
                     new ActivityEntry { Title = "Biometric login verified", Subtitle = (string.IsNullOrWhiteSpace(session.CounterLabel) ? "Counter 02" : session.CounterLabel) + " · Session started", TimeText = verifiedTime, IconKind = "lock" }
                 },
                 FollowUpTaxpayersCount = 7
+            };
+        }
+
+        public SupervisorDashboardData LoadSupervisorDashboard(EmployeeSession session)
+        {
+            SupervisorDashboardData data = CreateSampleSupervisorData(session);
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    var users = new List<UserAccountSummary>();
+                    string userQuery = @"
+                        SELECT employee_id, full_name, username, role, status,
+                               CASE WHEN fingerprint_template IS NOT NULL THEN 1 ELSE 0 END AS has_fp
+                        FROM employees
+                        ORDER BY employee_id ASC;";
+                    using (MySqlCommand cmd = new MySqlCommand(userQuery, connection))
+                    using (MySqlDataReader r = cmd.ExecuteReader())
+                    {
+                        while (r.Read())
+                        {
+                            users.Add(new UserAccountSummary
+                            {
+                                EmployeeId = r.GetInt32("employee_id"),
+                                FullName = r["full_name"] != DBNull.Value ? r["full_name"].ToString() : "",
+                                Username = r["username"] != DBNull.Value ? r["username"].ToString() : "",
+                                Role = r["role"] != DBNull.Value ? r["role"].ToString() : "COLLECTOR",
+                                Status = r["status"] != DBNull.Value ? r["status"].ToString() : "ACTIVE",
+                                HasBiometric = Convert.ToInt32(r["has_fp"]) == 1
+                            });
+                        }
+                    }
+                    if (users.Count > 0)
+                    {
+                        data.UserAccounts = users;
+                    }
+
+                    long totalTx = 0;
+                    using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM payments;", connection))
+                    {
+                        totalTx = Convert.ToInt64(cmd.ExecuteScalar());
+                    }
+
+                    long totalTaxpayers = 0;
+                    using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM taxpayers;", connection))
+                    {
+                        totalTaxpayers = Convert.ToInt64(cmd.ExecuteScalar());
+                    }
+
+                    long totalAssessments = 0;
+                    try
+                    {
+                        using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM property_assessments;", connection))
+                        {
+                            totalAssessments = Convert.ToInt64(cmd.ExecuteScalar());
+                        }
+                    }
+                    catch { }
+
+                    if (totalTx > 0 || totalTaxpayers > 0 || totalAssessments > 0)
+                    {
+                        data.UsingSampleData = false;
+                        if (totalTaxpayers > 0) data.TaxpayerRecordsCount = (int)totalTaxpayers;
+                        if (totalAssessments > 0) data.PropertiesAssessedCount = (int)totalAssessments;
+
+                        if (totalTx > 0)
+                        {
+                            using (MySqlCommand cmd = new MySqlCommand("SELECT COALESCE(SUM(amount_paid), 0) FROM payments;", connection))
+                            {
+                                data.TotalCollections = Convert.ToDecimal(cmd.ExecuteScalar());
+                            }
+                        }
+
+                        if (totalAssessments > 0)
+                        {
+                            using (MySqlCommand cmd = new MySqlCommand("SELECT COUNT(*) FROM property_assessments WHERE status <> 'Reviewed';", connection))
+                            {
+                                data.AssessmentReviewsCount = Convert.ToInt32(cmd.ExecuteScalar());
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("LoadSupervisorDashboard fallback to sample: " + ex.Message);
+            }
+
+            return data;
+        }
+
+        public bool TryUpdateEmployeeRole(int employeeId, string newRole, out string error)
+        {
+            error = null;
+            try
+            {
+                using (MySqlConnection connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    using (MySqlCommand cmd = new MySqlCommand("UPDATE employees SET role = @role WHERE employee_id = @id;", connection))
+                    {
+                        cmd.Parameters.AddWithValue("@role", newRole);
+                        cmd.Parameters.AddWithValue("@id", employeeId);
+                        cmd.ExecuteNonQuery();
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private SupervisorDashboardData CreateSampleSupervisorData(EmployeeSession session)
+        {
+            var collectorSample = CreateSampleCollectorData(session);
+            var assessorSample = CreateSampleAssessorData(session);
+
+            return new SupervisorDashboardData
+            {
+                UsingSampleData = true,
+                PeriodLabel = "AY 2026–2027",
+                TotalCollections = 4862350m,
+                TaxpayerRecordsCount = 3248,
+                PropertiesAssessedCount = 1284,
+                AssessmentReviewsCount = 23,
+                CollectionExceptionsCount = 5,
+                CollectionsByFund = new List<BreakdownItem>
+                {
+                    new BreakdownItem { Title = "Real Property Tax", RightValueText = "₱2,845,600", Ratio = 1.0, BarColorHex = "#0D7A6F", BoldRightValue = true },
+                    new BreakdownItem { Title = "Cedula", RightValueText = "₱356,250", Ratio = 0.125, BarColorHex = "#78C9C0", BoldRightValue = true },
+                    new BreakdownItem { Title = "Local / General Fund", RightValueText = "₱1,120,500", Ratio = 0.394, BarColorHex = "#9CD3C7", BoldRightValue = true },
+                    new BreakdownItem { Title = "Kolehiyo ng Subic (KNS)", RightValueText = "₱540,000", Ratio = 0.19, BarColorHex = "#C2E3D9", BoldRightValue = true }
+                },
+                RecentSystemActivity = new List<SystemActivityItem>
+                {
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 10:42 AM", Activity = "Assessment reviewed · TD-04-1182", Module = "Property assessments", PerformedBy = "M. Santos", Status = "Completed" },
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 9:35 AM", Activity = "Payment void request · OR-02658", Module = "Collections", PerformedBy = "Ana Dela Cruz", Status = "For review" },
+                    new SystemActivityItem { TimeText = "Nov 24, 2026 · 8:02 AM", Activity = "Biometric sign-in verified", Module = "Authentication", PerformedBy = "System administrator", Status = "Verified" }
+                },
+                CollectionRecords = collectorSample.Transactions,
+                AssessmentRecords = assessorSample.Assessments,
+                UserAccounts = new List<UserAccountSummary>
+                {
+                    new UserAccountSummary { EmployeeId = 1, FullName = "System administrator", Username = "sysadmin", Role = "SYSADMIN", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 2, FullName = "Ana Dela Cruz", Username = "adelacruz", Role = "COLLECTOR", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 3, FullName = "M. Santos", Username = "msantos", Role = "ASSESSOR", Status = "ACTIVE", HasBiometric = true },
+                    new UserAccountSummary { EmployeeId = 4, FullName = "R. Villanueva", Username = "rvillanueva", Role = "SUPERVISOR", Status = "ACTIVE", HasBiometric = false }
+                }
             };
         }
 

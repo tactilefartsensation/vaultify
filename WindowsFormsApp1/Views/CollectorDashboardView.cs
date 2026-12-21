@@ -332,15 +332,26 @@ namespace WindowsFormsApp1.Views
             {
                 Columns = new List<TableColumnDef>
                 {
-                    new TableColumnDef { Header = "Official receipt", Weight = 1.25f },
-                    new TableColumnDef { Header = "Taxpayer", Weight = 1.45f, IsBold = true },
-                    new TableColumnDef { Header = "Category", Weight = 1.65f },
-                    new TableColumnDef { Header = "Amount", Weight = 1.15f, RightAlign = true, IsBold = true },
-                    new TableColumnDef { Header = "Time", Weight = 0.95f, RightAlign = true },
-                    new TableColumnDef { Header = "Status", Weight = 1.05f, IsStatusPill = true }
+                    new TableColumnDef { Header = "Official receipt", Weight = 1.15f },
+                    new TableColumnDef { Header = "Taxpayer", Weight = 1.30f, IsBold = true },
+                    new TableColumnDef { Header = "Fund", Weight = 1.35f },
+                    new TableColumnDef { Header = "Category", Weight = 1.55f },
+                    new TableColumnDef { Header = "Amount", Weight = 1.05f, RightAlign = true, IsBold = true },
+                    new TableColumnDef { Header = "Time", Weight = 0.85f, RightAlign = true },
+                    new TableColumnDef { Header = "Status", Weight = 0.95f, IsStatusPill = true }
                 },
                 HeaderHeight = 32,
                 RowHeight = 40
+            };
+            txTable.RowClicked += (s, row) =>
+            {
+                if (row?.Tag is CollectorTransactionItem tx)
+                {
+                    using (var details = new PaymentDetailsDialog(tx, session))
+                    {
+                        details.ShowDialog(FindForm());
+                    }
+                }
             };
 
             lblTableCount = new Label

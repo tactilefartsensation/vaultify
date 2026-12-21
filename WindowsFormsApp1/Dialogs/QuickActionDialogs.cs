@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using WindowsFormsApp1.Controls;
 using WindowsFormsApp1.Models;
@@ -8,15 +10,28 @@ namespace WindowsFormsApp1.Dialogs
 {
     public class NewCollectionDialog : Form
     {
+        private const string LocalGeneralFundName = "Local / General Fund";
+
         private TextBox txtOrNumber;
         private TextBox txtTaxpayer;
         private ComboBox cboCategory;
+        private Label lblFeeCategory;
+        private ComboBox cboFeeCategory;
+        private Label lblFeeCategoryError;
         private NumericUpDown numAmount;
+        private PillButton btnCancel;
+        private PillButton btnSave;
+
+        private readonly List<string> allowedCategories;
 
         public CollectorTransactionItem CreatedTransaction { get; private set; }
 
-        public NewCollectionDialog(string nextOrNumber)
+        public NewCollectionDialog(string nextOrNumber, IEnumerable<string> generalFundCategories = null)
         {
+            allowedCategories = (generalFundCategories ?? Enumerable.Empty<string>())
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .ToList();
+
             Text = "Record New Collection";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -53,7 +68,7 @@ namespace WindowsFormsApp1.Dialogs
             {
                 "Real Property Tax",
                 "Cedula",
-                "Local / General Fund",
+                LocalGeneralFundName,
                 "KNS collection"
             });
             cboCategory.SelectedIndex = 0;
@@ -70,24 +85,70 @@ namespace WindowsFormsApp1.Dialogs
                 Font = new Font("Segoe UI", 9.5f)
             };
 
-            PillButton btnCancel = new PillButton
+            lblFeeCategory = new Label
+            {
+                Text = "Category",
+                Location = new Point(24, 232),
+                AutoSize = true,
+                ForeColor = VaultifyTheme.TextSecondary,
+                Visible = false
+            };
+
+            cboFeeCategory = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDown,
+                AutoCompleteMode = AutoCompleteMode.SuggestAppend,
+                AutoCompleteSource = AutoCompleteSource.ListItems,
+                MaxDropDownItems = 10,
+                IntegralHeight = false,
+                Location = new Point(24, 253),
+                Width = 372,
+                Font = new Font("Segoe UI", 9.5f),
+                Visible = false
+            };
+            foreach (string category in allowedCategories)
+            {
+                cboFeeCategory.Items.Add(category);
+            }
+            cboFeeCategory.SelectedIndex = -1;
+
+            lblFeeCategoryError = new Label
+            {
+                Text = "",
+                Location = new Point(24, 282),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(185, 38, 38),
+                Font = new Font("Segoe UI", 8f),
+                Visible = false
+            };
+
+            cboFeeCategory.TextChanged += (s, e) =>
+            {
+                lblFeeCategoryError.Visible = false;
+            };
+            cboFeeCategory.SelectedIndexChanged += (s, e) =>
+            {
+                lblFeeCategoryError.Visible = false;
+            };
+
+            btnCancel = new PillButton
             {
                 Text = "Cancel",
                 Style = PillButtonStyle.Outlined,
-                Location = new Point(206, 274),
+                Location = new Point(174, 274),
                 Size = new Size(90, 36)
             };
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
-            PillButton btnSave = new PillButton
+            btnSave = new PillButton
             {
                 Text = "Record payment",
                 Style = PillButtonStyle.PrimaryTeal,
-                Location = new Point(304, 274),
+                Location = new Point(272, 274),
                 Size = new Size(124, 36)
             };
-            btnSave.Location = new Point(272, 274);
-            btnCancel.Location = new Point(174, 274);
+
+            cboCategory.SelectedIndexChanged += (s, e) => UpdateCategoryVisibilityAndClear();
 
             btnSave.Click += (s, e) =>
             {
@@ -97,20 +158,234 @@ namespace WindowsFormsApp1.Dialogs
                     return;
                 }
 
+                string selectedFund = cboCategory.SelectedItem != null ? cboCategory.SelectedItem.ToString() : "";
+                string matchedFeeCategory = null;
+
+                if (string.Equals(selectedFund, LocalGeneralFundName, StringComparison.Ordinal))
+                {
+                    string enteredText = (cboFeeCategory.Text ?? "").Trim();
+                    if (string.IsNullOrWhiteSpace(enteredText))
+                    {
+                        lblFeeCategoryError.Text = "Please select a Category from the list.";
+                        lblFeeCategoryError.Visible = true;
+                        MessageBox.Show(
+                            "Category is required when Local / General Fund is selected.\nPlease choose a tax or fee category from the list.",
+                            "Category Required",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+                        cboFeeCategory.Focus();
+                        return;
+                    }
+
+                    matchedFeeCategory = FindValidCategory(enteredText);
+                    if (matchedFeeCategory == null)
+                    {
+                        lblFeeCategoryError.Text = "Please select a valid Category from the dropdown list.";
+                        lblFeeCategoryError.Visible = true;
+                        MessageBox.Show(
+                            "'" + enteredText + "' is not in the allowed Category list.\nPlease select a valid option from the Category dropdown.",
+                            "Invalid Category",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning
+                        );
+                        cboFeeCategory.Focus();
+                        cboFeeCategory.SelectAll();
+                        return;
+                    }
+                }
+
                 CreatedTransaction = new CollectorTransactionItem
                 {
                     OfficialReceipt = txtOrNumber.Text.Trim(),
                     Taxpayer = txtTaxpayer.Text.Trim(),
-                    Category = cboCategory.SelectedItem.ToString(),
+                    Category = selectedFund,
+                    FeeCategory = matchedFeeCategory,
                     Amount = numAmount.Value,
                     TimeText = DateTime.Now.ToString("h:mm tt"),
                     Status = "Recorded"
                 };
+
+                ClearFeeCategorySelection();
                 DialogResult = DialogResult.OK;
                 Close();
             };
 
-            Controls.AddRange(new Control[] { lblTitle, lblOr, txtOrNumber, lblTaxpayer, txtTaxpayer, lblCat, cboCategory, lblAmt, numAmount, btnCancel, btnSave });
+            Controls.AddRange(new Control[]
+            {
+                lblTitle, lblOr, txtOrNumber, lblTaxpayer, txtTaxpayer,
+                lblCat, cboCategory, lblAmt, numAmount,
+                lblFeeCategory, cboFeeCategory, lblFeeCategoryError,
+                btnCancel, btnSave
+            });
+
+            UpdateCategoryVisibilityAndClear();
+        }
+
+        private string FindValidCategory(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return null;
+            string trimmed = input.Trim();
+            foreach (string cat in allowedCategories)
+            {
+                if (string.Equals(cat, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    return cat;
+                }
+            }
+            return null;
+        }
+
+        private void ClearFeeCategorySelection()
+        {
+            cboFeeCategory.SelectedIndex = -1;
+            cboFeeCategory.Text = string.Empty;
+            lblFeeCategoryError.Visible = false;
+        }
+
+        private void UpdateCategoryVisibilityAndClear()
+        {
+            ClearFeeCategorySelection();
+            bool isLocalFund = string.Equals(
+                cboCategory.SelectedItem != null ? cboCategory.SelectedItem.ToString() : "",
+                LocalGeneralFundName,
+                StringComparison.Ordinal
+            );
+
+            lblFeeCategory.Visible = isLocalFund;
+            cboFeeCategory.Visible = isLocalFund;
+
+            if (isLocalFund)
+            {
+                btnCancel.Location = new Point(174, 318);
+                btnSave.Location = new Point(272, 318);
+                ClientSize = new Size(420, 384);
+            }
+            else
+            {
+                btnCancel.Location = new Point(174, 274);
+                btnSave.Location = new Point(272, 274);
+                ClientSize = new Size(420, 340);
+            }
+        }
+    }
+
+    public class PaymentDetailsDialog : Form
+    {
+        public PaymentDetailsDialog(CollectorTransactionItem tx, EmployeeSession session, string headingText = "Payment details & official receipt")
+        {
+            Text = "Official Receipt - " + (tx.OfficialReceipt ?? "");
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(460, 410);
+            BackColor = Color.White;
+            Font = new Font("Segoe UI", 9f);
+
+            Label lblTitle = new Label
+            {
+                Text = headingText,
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.TextPrimary,
+                Location = new Point(24, 20),
+                AutoSize = true
+            };
+
+            Label lblStatus = new Label
+            {
+                Text = tx.Status ?? "Recorded",
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.PrimaryTeal,
+                BackColor = VaultifyTheme.SoftMintBg,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Size = new Size(76, 22),
+                Location = new Point(360, 22)
+            };
+
+            RoundedPanel receiptCard = new RoundedPanel
+            {
+                FillColor = Color.FromArgb(248, 250, 251),
+                BorderColor = VaultifyTheme.CardBorder,
+                CornerRadius = 10,
+                Location = new Point(24, 62),
+                Size = new Size(412, 274)
+            };
+
+            Label lblReceiptHeader = new Label
+            {
+                Text = "MUNICIPALITY OF SUBIC · OFFICIAL RECEIPT",
+                Font = new Font("Segoe UI", 8f, FontStyle.Bold),
+                ForeColor = VaultifyTheme.PrimaryTeal,
+                Location = new Point(18, 16),
+                AutoSize = true
+            };
+
+            receiptCard.Controls.Add(lblReceiptHeader);
+            AddDetailRow(receiptCard, 48, "Official Receipt #", tx.OfficialReceipt, true);
+            AddDetailRow(receiptCard, 80, "Taxpayer", tx.Taxpayer, true);
+            AddDetailRow(receiptCard, 112, "Collection Fund", tx.Category, false);
+            AddDetailRow(receiptCard, 144, "Category", string.IsNullOrWhiteSpace(tx.FeeCategory) ? "—" : tx.FeeCategory, !string.IsNullOrWhiteSpace(tx.FeeCategory));
+            AddDetailRow(receiptCard, 176, "Time Recorded", tx.TimeText, false);
+            AddDetailRow(receiptCard, 208, "Collected By", session != null ? session.FullName : "Collection User", false);
+            AddDetailRow(receiptCard, 240, "Amount Paid", "₱" + tx.Amount.ToString("N2"), true, VaultifyTheme.PrimaryTeal);
+
+            PillButton btnCopy = new PillButton
+            {
+                Text = "Copy receipt",
+                Style = PillButtonStyle.Outlined,
+                Location = new Point(214, 354),
+                Size = new Size(116, 36)
+            };
+            btnCopy.Click += (s, e) =>
+            {
+                string receiptText =
+                    "MUNICIPALITY OF SUBIC - OFFICIAL RECEIPT\r\n" +
+                    "OR Number: " + tx.OfficialReceipt + "\r\n" +
+                    "Taxpayer: " + tx.Taxpayer + "\r\n" +
+                    "Fund: " + tx.Category + "\r\n" +
+                    "Category: " + (string.IsNullOrWhiteSpace(tx.FeeCategory) ? "N/A" : tx.FeeCategory) + "\r\n" +
+                    "Amount Paid: PHP " + tx.Amount.ToString("N2") + "\r\n" +
+                    "Time: " + tx.TimeText + "\r\n" +
+                    "Collected By: " + (session != null ? session.FullName : "Collection User") + "\r\n" +
+                    "Status: " + (tx.Status ?? "Recorded");
+                Clipboard.SetText(receiptText);
+                MessageBox.Show("Official receipt details copied to clipboard.", "Receipt Copied", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+
+            PillButton btnClose = new PillButton
+            {
+                Text = "Close",
+                Style = PillButtonStyle.PrimaryTeal,
+                Location = new Point(338, 354),
+                Size = new Size(98, 36)
+            };
+            btnClose.Click += (s, e) => Close();
+
+            Controls.AddRange(new Control[] { lblTitle, lblStatus, receiptCard, btnCopy, btnClose });
+        }
+
+        private void AddDetailRow(Control parent, int y, string label, string value, bool boldValue, Color? valueColor = null)
+        {
+            Label lblKey = new Label
+            {
+                Text = label,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = VaultifyTheme.TextSecondary,
+                Location = new Point(18, y),
+                Size = new Size(125, 20)
+            };
+            Label lblVal = new Label
+            {
+                Text = value ?? "—",
+                Font = new Font("Segoe UI", 8.75f, boldValue ? FontStyle.Bold : FontStyle.Regular),
+                ForeColor = valueColor ?? VaultifyTheme.TextPrimary,
+                Location = new Point(148, y),
+                Size = new Size(246, 20),
+                TextAlign = ContentAlignment.MiddleRight,
+                AutoEllipsis = true
+            };
+            parent.Controls.AddRange(new Control[] { lblKey, lblVal });
         }
     }
 

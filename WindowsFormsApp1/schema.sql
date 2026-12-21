@@ -102,6 +102,44 @@ CREATE TABLE tax_records (
 );
 
 -- =========================================
+-- LOCAL / GENERAL FUND CATEGORIES
+-- Single source of truth for Local / General Fund tax & fee categories
+-- =========================================
+
+CREATE TABLE general_fund_categories (
+    category_id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL UNIQUE,
+    display_order INT NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO general_fund_categories (name, display_order) VALUES
+('TAGPUAN SA SUBIC AY'' REGISTRATION FEE', 1),
+('LCR', 2),
+('MAYORS CLEARANCE', 3),
+('SECRETARIES FEE', 4),
+('MARKET STALL FEE', 5),
+('BUSINESS TAX', 6),
+('BUSINESS PENALTY', 7),
+('SANITATION FEE', 8),
+('BUILDING PERMIT', 9),
+('BUSINESS PLATE/ STICKER', 10),
+('MAYORS PERMIT', 11),
+('ZONING', 12),
+('LOT RENTAL', 13),
+('MAYORS WORKING PERMIT', 14),
+('TRAFFIC VIOLATION', 15),
+('TRICYCLE', 16),
+('FISHING', 17),
+('MED FEE', 18),
+('PHIL. HEALTH INSURANCE CORP.', 19),
+('PCSO', 20),
+('PEDDLER', 21),
+('GARBAGE FEE', 22),
+('SOCIAL HYGIENE', 23);
+
+-- =========================================
 -- PAYMENTS / OFFICIAL RECEIPTS
 -- =========================================
 
@@ -110,6 +148,7 @@ CREATE TABLE payments (
     receipt_number VARCHAR(50) NOT NULL UNIQUE,
     tax_record_id INT NULL,
     bracket_id INT NULL,
+    fee_category VARCHAR(150) NULL,
     processed_by INT NOT NULL,
     amount_paid DECIMAL(12,2) NOT NULL,
     payment_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

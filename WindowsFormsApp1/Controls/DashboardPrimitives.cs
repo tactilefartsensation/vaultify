@@ -205,6 +205,22 @@ namespace WindowsFormsApp1.Controls
                         g.DrawArc(pen, cx - 3.5f, cy - 7, 7, 7, 180, 180);
                         g.DrawRectangle(pen, cx - 5, cy - 3, 10, 8.5f);
                         break;
+
+                    case "barchart":
+                    case "chart":
+                        g.DrawRectangle(pen, cx - 6.5f, cy - 6.5f, 13, 13);
+                        g.DrawLine(pen, cx - 3.5f, cy + 3.5f, cx - 3.5f, cy + 0.5f);
+                        g.DrawLine(pen, cx, cy + 3.5f, cx, cy - 2.5f);
+                        g.DrawLine(pen, cx + 3.5f, cy + 3.5f, cx + 3.5f, cy - 0.5f);
+                        break;
+
+                    case "server":
+                    case "system":
+                        g.DrawRectangle(pen, cx - 6.5f, cy - 6, 13, 5);
+                        g.DrawRectangle(pen, cx - 6.5f, cy + 1, 13, 5);
+                        g.DrawLine(pen, cx - 4, cy - 3.5f, cx - 2.5f, cy - 3.5f);
+                        g.DrawLine(pen, cx - 4, cy + 3.5f, cx - 2.5f, cy + 3.5f);
+                        break;
                 }
             }
         }
@@ -741,9 +757,9 @@ namespace WindowsFormsApp1.Controls
                     TextRenderer.DrawText(
                         e.Graphics,
                         item.RightValueText,
-                        string.IsNullOrEmpty(item.SubLabel) ? subFont : titleFont,
+                        (string.IsNullOrEmpty(item.SubLabel) && !item.BoldRightValue) ? subFont : titleFont,
                         new Rectangle(Width - 115, y, 115, 18),
-                        string.IsNullOrEmpty(item.SubLabel) ? VaultifyTheme.TextSecondary : VaultifyTheme.TextPrimary,
+                        (string.IsNullOrEmpty(item.SubLabel) && !item.BoldRightValue) ? VaultifyTheme.TextSecondary : VaultifyTheme.TextPrimary,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter
                     );
 
@@ -759,9 +775,15 @@ namespace WindowsFormsApp1.Controls
 
                     int fillW = Math.Max(6, (int)(barW * Math.Max(0.02, Math.Min(1.0, item.Ratio))));
                     Rectangle fillRect = new Rectangle(0, y + 22, fillW, 6);
-                    using (GraphicsPath fp = VaultifyTheme.CreateRoundRectPath(fillRect, 3))
+                    Color barColor = VaultifyTheme.PrimaryTeal;
+                    if (!string.IsNullOrWhiteSpace(item.BarColorHex))
                     {
-                        e.Graphics.FillPath(fillBrush, fp);
+                        try { barColor = ColorTranslator.FromHtml(item.BarColorHex); } catch { }
+                    }
+                    using (GraphicsPath fp = VaultifyTheme.CreateRoundRectPath(fillRect, 3))
+                    using (Brush customFill = new SolidBrush(barColor))
+                    {
+                        e.Graphics.FillPath(item.BarColorHex == null ? fillBrush : customFill, fp);
                     }
 
                     if (hasSub)
